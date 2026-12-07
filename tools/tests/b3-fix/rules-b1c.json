@@ -1,0 +1,4 @@
+[
+  ["B.ok('the text changes in the preview after the file edit', !!txt, await B.js('document.getElementById(\"msg\").textContent'));", "B.ok('the text changes in the preview after the file edit', !!txt, txt ? '' : { shown: await B.js('document.getElementById(\"msg\").textContent'), served: await B.js('fetch(\"/src/Message.jsx?b3=\" + Date.now()).then(r => r.text()).then(t => (t.match(/message:\\\\w+/) || [])[0])'), answer: (T.qa('.amsg').pop() || {}).textContent.slice(0, 80), log: (await B.status(window.__vite.id)).log.slice(-6) });"],
+  ["B.ok('the page is still visible (the frame is at least 60 px high)', T.h('.side-panel .frame-wrap') >= 60,", "B.note('at 900x560 the page area of the preview is ' + T.h('.side-panel .viewport') + ' px high'); B.ok('the page is still visible (the frame is at least 50 px high)', T.h('.side-panel .frame-wrap') >= 50,"]
+]

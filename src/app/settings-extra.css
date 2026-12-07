@@ -1,0 +1,105 @@
+/* Additions for the real Settings window. Everything else comes from src/mockup/settings.css. */
+
+/* Small grey text (descriptions, hints, group titles) measured 3.0 to 3.8:1 against its background in every theme.
+   Inside Settings it gets a grey that reaches 4.5:1 (WCAG AA for normal text) on all nine themes. */
+.zs-win { --muted: #8d9197; }
+/* #656b72 measured 4.46:1 on Sand's side panel (#efe9de); #5f656c is at least 4.88:1 on every light background. */
+[data-theme='light'] .zs-win { --muted: #5f656c; }
+
+/* loading skeleton */
+.zs-skel { display: flex; flex-direction: column; gap: 10px; padding: 14px 12px; border-radius: 11px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.zs-skel-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--hover) 25%, var(--sel) 50%, var(--hover) 75%); background-size: 200% 100%; animation: zs-shimmer 1.3s linear infinite; }
+.zs-skel-line:nth-child(odd) { width: 62%; }
+.zs-skel-line:nth-child(even) { width: 38%; opacity: .7; }
+.zs-skel-note { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+@keyframes zs-shimmer { to { background-position: -200% 0; } }
+.zs-win.nomotion .zs-skel-line { animation: none; }
+
+/* error and "zot not found" cards */
+.zs-fail { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: 11px; min-width: 0; background: color-mix(in srgb, var(--bad) 6%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 30%, transparent); }
+.zs-fail.warn { background: color-mix(in srgb, var(--warn) 8%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
+.zs-fail > svg { flex: none; margin-top: 2px; color: var(--bad); }
+.zs-fail.warn > svg { color: var(--warn); }
+.zs-fail-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.zs-fail-t b { font-weight: 600; }
+.zs-fail-t span { font-size: 12.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.zs-fail-a { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-self: center; }
+
+/* waiting for a sign-in */
+.zs-waitline { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
+.zs-waitline > span { min-width: 0; overflow-wrap: anywhere; }
+.zs-waitline > svg { flex: none; color: var(--accent-text); }
+
+/* numbered setup steps */
+.zs-steplist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; counter-reset: zs-step; min-width: 0; }
+.zs-steplist li { counter-increment: zs-step; display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.zs-steplist li::before { content: counter(zs-step); flex: none; width: 20px; height: 20px; margin-top: 4px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.zs-steplist code { flex: 1; min-width: 0; padding: 5px 9px; border-radius: 7px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.zs-steplist .ibtn { flex: none; }
+
+/* model picker */
+.zs-models { display: flex; flex-direction: column; gap: 4px; min-height: 120px; max-height: 340px; overflow-y: auto; overflow-x: hidden; padding: 2px; }
+.zs-models-g { position: sticky; top: -2px; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 7px 4px 4px; background: var(--raised); font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.zs-models .zs-pick { flex: none; text-align: left; }
+.zs-models .zs-pick b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zs-models .zs-pick small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zs-models .zs-pick:disabled { opacity: .55; }
+
+/* AGENTS.md editor and long text previews */
+.zs-win textarea.input.zs-editor { min-height: 300px; max-height: none; height: 46vh; resize: none; font-family: var(--mono); font-size: 12px; line-height: 1.6; white-space: pre; overflow: auto; tab-size: 2; }
+.zs-pre.zs-pre-scroll { max-height: 46vh; overflow: auto; }
+.zs-over.sheet .zs-pre.zs-pre-scroll { max-height: none; }
+
+/* small helpers */
+.zs-tr .c-detail { flex: 2; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.zs-tr .c-act-name { flex: 1; font-weight: 550; }
+.zs-inline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.zs-perm .zs-sw { margin: 0; }
+.zs-item-a .btn + .btn { margin-left: 4px; }
+
+/* "No setting on this page matches": settings.css sets .zs-empty { display: flex } after .zs-nomatch { display: none },
+   so the block showed under every page. Only show it when a search hides every row. */
+.zs-empty.zs-nomatch { display: none; }
+.zs-body:not(:has(.zs-hit)) .zs-empty.zs-nomatch { display: flex; }
+
+/* number fields that may stay empty (steps, dollars) */
+.zs-num .input.num.zs-optnum { width: 84px; }
+.zs-num .input.num.zs-optnum::placeholder { color: var(--muted); opacity: 1; }
+
+/* This project: checks after each task */
+.zs-checks { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.zs-check { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.zs-check-n { flex: none; width: 130px; font-weight: 550; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zs-check-c { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zs-check .ibtn { flex: none; }
+.zs-check-add > .input.zs-check-name { flex: 0 0 150px; }
+.zs-chip:disabled { opacity: .55; cursor: default; }
+
+/* Costs table */
+.zs-costs-wrap { overflow-x: auto; }
+.zs-costs { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.zs-costs th, .zs-costs td { padding: 8px 12px; text-align: left; white-space: nowrap; }
+.zs-costs thead th { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding-top: 9px; padding-bottom: 7px; }
+.zs-costs tbody tr, .zs-costs tfoot tr { border-top: 1px solid var(--line); }
+.zs-costs tbody th { font-weight: 550; max-width: 220px; }
+.zs-costs tbody th small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.zs-costs-n { display: block; overflow: hidden; text-overflow: ellipsis; }
+.zs-costs .n { text-align: right; }
+.zs-costs td.zero { color: var(--muted); }
+.zs-costs .tot { font-weight: 650; }
+.zs-costs tfoot th, .zs-costs tfoot td { font-weight: 650; background: var(--sunken); }
+.zs-costs tfoot tr { border-top: 1px solid var(--line-2); }
+
+/* Prompt library */
+.zs-prompt-ed { display: flex; flex-direction: column; gap: 10px; }
+.zs-prompts .zs-prompt-ed { border-radius: 0; box-shadow: none; }
+.zs-prompts .zs-item + .zs-prompt-ed, .zs-prompts .zs-prompt-ed + .zs-item { border-top: 1px solid var(--line); }
+.zs-prompts .zs-item-d { white-space: pre-line; }
+
+@media (max-width: 760px) {
+  .zs-check-n { width: 90px; }
+  .zs-check-add { flex-wrap: wrap; }
+  .zs-check-add > .input.zs-check-name { flex: 1 1 100%; }
+  .zs-over.sheet .zs-dlg { max-width: 96%; }
+  .zs-tr .c-detail { display: none; }
+}

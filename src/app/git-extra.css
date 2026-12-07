@@ -1,0 +1,78 @@
+/* Extras for the real Git UI (src/app/GitUI.jsx). Everything else reuses the mockup's classes. */
+.gx-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gx-none { flex: none; }
+.gx-shrink { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.gx-seg { max-width: 100%; min-width: 0; }
+.gx-seg button { min-width: 0; flex: 0 1 auto; }
+.gx-seg button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 200px; }
+
+/* persistent error message */
+.gx-err { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; min-width: 0; text-align: left; color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.gx-err > svg { flex: none; margin-top: 2px; }
+.gx-err-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; color: var(--text); overflow-wrap: anywhere; }
+.gx-err-main > b { font-weight: 650; color: var(--bad); }
+.gx-err pre { align-self: stretch; margin: 0; padding: 8px; border-radius: 6px; background: var(--sunken); color: var(--text-2); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
+.gx-err.pad { margin: 8px 10px 0; flex: none; }
+/* a success the person must still read (files left alone, a nested project not committed) */
+.gx-err.gx-notice { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.gx-err.gx-notice .gx-err-main > b { color: var(--text); }
+.gx-barnote .gx-err.gx-notice { background: color-mix(in srgb, var(--warn) 12%, var(--raised)); }
+/* unfinished merge / rebase / conflicts */
+.gx-op { flex: none; }
+.gx-op .gx-err-main > b { color: var(--text); }
+
+/* neutral or warning note */
+.gx-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; min-width: 0; color: var(--text-2); background: var(--hover); overflow-wrap: anywhere; text-align: left; }
+.gx-note > svg { flex: none; margin-top: 2px; }
+.gx-note.warn { color: var(--text); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.gx-note.warn > svg { color: var(--warn); }
+.gx-note.flat { border-radius: 0; flex: none; }
+
+/* commands to copy */
+.gx-cmd { align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 9px; border-radius: 6px; background: var(--sunken); min-width: 0; }
+.gx-cmd code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* small forms */
+.gx-form { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gx-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.input.gx-ta { height: auto; padding: 8px 10px; resize: vertical; min-height: 96px; max-height: 40vh; line-height: 1.5; font: inherit; font-size: 13px; display: block; }
+.gx-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
+.gx-check input { margin-top: 3px; flex: none; accent-color: var(--accent); }
+.gx-hint { font-size: 12px; color: var(--muted); min-height: 17px; overflow-wrap: anywhere; }
+.gx-hint.bad { color: var(--bad); }
+.gx-p { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.gx-p b, .gx-p .mono { color: var(--text); }
+.gx-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+
+/* loading and small empty states */
+.gx-wait { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px; font-size: 12.5px; color: var(--muted); text-align: center; }
+.gx-wait.left { justify-content: flex-start; padding: 4px 0; text-align: left; }
+.gx-diff-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; font-size: 12.5px; color: var(--muted); min-height: 80px; background: var(--sunken); overflow-wrap: anywhere; }
+.gx-diff-msg b { color: var(--text); font-weight: 650; font-size: 13.5px; }
+.gx-more { padding: 10px 12px; font-size: 12px; color: var(--muted); text-align: center; }
+
+/* card in the Git panel (GitHub CLI missing, local-only repository) */
+.gx-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--raised); min-width: 0; }
+.gx-card > svg { flex: none; margin-top: 2px; color: var(--text-2); }
+.gx-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; }
+.gx-card-main > b { font-size: 13.5px; font-weight: 650; color: var(--text); }
+.gx-card-main .gx-row { margin-top: 6px; }
+
+/* real-app variants of mockup rows */
+button.gx-brow { width: calc(100% + 16px); text-align: left; }
+.gx-prrow { flex-wrap: wrap; }
+.gx-prrow .prrow-main { flex-basis: 170px; }
+.gx-pr-a { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.gx-bp-row { text-align: left; }
+.gx-bp-n { text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.gx-bp-form { padding: 10px; border-top: 1px solid var(--line); flex: none; }
+.gx-bp-msg { padding: 8px 10px 0; flex: none; }
+.gx-bp-foot { flex-wrap: wrap; flex: none; }
+.gx-gcur-main { flex: 1; min-width: 0; }
+.gx-gcur-main .gcur-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-crow-meta { min-width: 0; white-space: nowrap; overflow: hidden; }
+.gx-crow-meta > .gx-ell { flex: 0 1 auto; }
+
+/* error note floating above the status bar */
+.gx-barnote { position: fixed; left: 8px; bottom: 42px; z-index: 150; width: 440px; max-width: calc(100vw - 16px); border-radius: 10px; background: var(--raised); box-shadow: var(--shadow-pop); }
+.gx-barnote .gx-err { background: color-mix(in srgb, var(--bad) 9%, var(--raised)); }

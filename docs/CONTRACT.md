@@ -1,0 +1,130 @@
+# Zot Studio: internal contract (real app)
+
+Zot Studio is an Electron + React + Vite desktop app for the `zot` coding-agent CLI (Windows first).
+The approved design lives in `src/mockup/` (demo data). The real app lives in `src/app/` and reuses
+the mockup's look: `src/mockup/mockup.css`, `lab.css`, `v4.css`, `settings.css`, and the primitives in
+`src/mockup/ui.jsx` (`I`, `Pop`, `MenuItem`, `Tip`, `Modal`, `Toggle`, `Resizer`, `ErrorBoundary`,
+`store`, `useStoredNumber`, `useSize`, `notify`, `openUrl`, `copyText`, `DiffStat`, `Kbd`, `InfoDot`).
+Never import demo data (`src/mockup/data.js`, `fakeSite.js`, `settingsData.js`) into `src/app/`.
+
+## Hard rules for everyone
+- Shell on this machine: the bash tool is `cmd /C`. NEVER type a double quote in a bash command.
+  Put anything complex in a `.mjs` / `.bat` / `.ps1` file (created with the write tool) and run the file.
+  Timeouts <= 60 s. No pipes or loops inline.
+- Only edit the files assigned to you. Read anything.
+- Do not run `vite build` into `dist` and do not launch Electron (someone else does). To check that your
+  renderer code compiles use: `npx vite build --outDir .tmp-<yourname>` then `rmdir /s /q .tmp-<yourname>`.
+- Reliability first: several people in a company will use this. Nothing may crash, hang or lose data.
+  Every backend function catches its own errors and returns `{ ok: false, error: 'human message' }`.
+  Never throw across IPC. Always use `execFile`/`spawn` with an args array (never a shell string built
+  from user input), with a timeout, `windowsHide: true`.
+- Never log, return or store secrets (API keys, tokens). Never read a credential value into the renderer.
+- UI text in English, plain words, no em dashes. lucide-react icons: verify each name exists.
+
+## Renderer -> main bridge
+`window.zot.invoke(channel, payload)` returns a Promise of the handler's result.
+`window.zot.on(channel, cb)` subscribes to main -> renderer events and returns an unsubscribe function.
+In `src/app/` use the helper `import { api, on } from './api.js'` (`api('git:info', { cwd })`).
+`api` never rejects: a failed call resolves to `{ ok: false, error }`.
+
+## Main-process services
+Each file `electron/services/<name>.cjs` exports `register(handle, ctx)`:
+- `handle(channel, async (payload) => result)` registers one IPC handler (errors are caught by the wrapper).
+- `ctx.emit(channel, payload)` sends an event to every window.
+- `ctx.settings.get(key, fallback)` / `ctx.settings.set(key, value)`: Studio's own persisted settings.
+- `ctx.audit(action, detail)`: appends to the local audit log (sensitive actions: push, merge, discard, delete, sign-in/out).
+- `ctx.paths`: `{ userData, home, zotHome }`. `ctx.zotPath()` returns the zot executable to run.
+- `ctx.testing`: true in automated runs. When true, never open browsers, terminals or dialogs.
+Plain functions should also be exported so they can be unit-tested with node without Electron.
+
+## Channels
+
+### git (electron/services/git.cjs), every payload has `cwd`
+- `git:info` -> `{ ok, isRepo, root, branch, detached, upstream, ahead, behind, remoteUrl,
+  github: { owner, name } | null, defaultBranch, files: [{ path, oldPath?, status: 'M'|'A'|'D'|'R'|'U'|'?', add, del }],
+  stashCount, lastCommit: { sha, msg, author, time } | null }`  (`isRepo: false` for a plain folder, still ok: true)
+- `git:diff` `{ cwd, path }` -> `{ ok, rows: [{ t: 'h'|' '|'+'|'-', a?, b?, l }], binary, truncated }` (working tree vs HEAD, untracked files shown as all added; cap 3000 rows)
+- `git:branches` -> `{ ok, current, defaultBranch, branches: [{ name, current, local, remote, ahead, behind, time (ISO), author, msg, protected, merged }] }`
+  sorted by last change, newest first. ahead/behind are relative to the default branch. protected = main/master/default/release/*.
+- `git:log` `{ cwd, limit }` -> `{ ok, commits: [{ sha, msg, author, time (ISO), unpushed, merge }] }`
+- `git:init`, `git:fetch`, `git:pull`, `git:push`, `git:sync` (pull then push), `git:stash`, `git:unstash`, `git:undoCommit` (soft reset of the last commit, refused when it is already pushed)
+- `git:commit` `{ cwd, message, push? }` stages everything, commits; with `push` also pushes (setting upstream when missing)
+- `git:discard` `{ cwd }` saves everything (including untracked) to a stash named `studio-backup <ISO time>` and leaves a clean tree. Never deletes work irrecoverably.
+- `git:newBranch` `{ cwd, name, from? }`, `git:checkout` `{ cwd, name }` (remote-only branch gets a local tracking branch; refuses with a clear message when uncommitted changes would be overwritten)
+- `git:deleteBranch` `{ cwd, name, remote? }` refuses the current and protected branches
+- `git:setRemote` `{ cwd, url }`, `git:clone` `{ url, dir }`
+- `git:abortMerge` `{ cwd }` cancels an unfinished merge, rebase, cherry-pick or revert (`git <op> --abort`); when only
+  stash-restore conflicts are left, those files go into a `studio-backup` stash instead -> `{ ok, message, operation?, backup? }`
+- `git:remoteCheck` `{ cwd }` (read) -> `{ ok, hasRemote, local, urls }` (`local` = every remote is a folder on this computer;
+  urls have credentials masked)
+Every mutating call resolves `{ ok: true, message }` or `{ ok: false, error, detail? }` and emits `git:changed` `{ cwd }`.
+Extra result fields the UI reads: `needsIdentity`, `conflict` + `conflicts: [paths]`, `operation` (unfinished merge/rebase),
+`protected`, `notMerged`, `backup`, `kept` (files discard/stash left in place because they changed during the backup).
+`git:info` also returns `unborn`, `filesTotal`, `filesTruncated`, `operation`.
+
+Protected branches: `git:deleteBranch` refuses main, master, the default branch, `release/*` and every entry of the
+Studio setting `git.protectedBranches` (exact names or a trailing `*`, case-insensitive on Windows), locally and online,
+with or without `force`. The list is read by the main process on every call and is never taken from the payload.
+`git:pull` never merges unless `allowMerge: true`; `git:sync` = pull (fast-forward only) then push; nothing ever
+force-pushes. `git:discard` and `git:stash` remove only files whose content is safely inside the backup stash.
+
+### github (electron/services/github.cjs), uses the `gh` CLI
+- `gh:status` -> `{ ok, installed, loggedIn, user }`
+- `gh:repos` `{ query?, limit? }` -> `{ ok, repos: [{ nameWithOwner, private, description, updatedAt, url }] }` (the user's and their orgs' repos)
+- `gh:createRepo` `{ cwd, name, private, description? }` creates the repo from the folder, sets `origin`, pushes when there are commits -> `{ ok, url, nameWithOwner }`
+- `gh:connectRepo` `{ cwd, nameWithOwner }` sets `origin` to an existing repo (no force push; fetches) -> `{ ok, url }`
+- `gh:prs` `{ cwd }` -> `{ ok, prs: [{ number, title, branch, draft, checks: 'passing'|'failing'|'pending'|'none', review, url, mine }] }`
+- `gh:createPr` `{ cwd, title, body?, draft? }` -> `{ ok, url, number }`
+- `gh:mergePr` `{ cwd, number, deleteBranch? }` squash merge -> `{ ok, message }`
+- `gh:login` opens a terminal running `gh auth login --web` (no-op when `ctx.testing`)
+
+### dev server (electron/services/devserver.cjs)
+- `dev:detect` `{ cwd }` -> `{ ok, found, cmd, script, framework, defaultPort }` (reads package.json; knows next, vite, astro, nuxt, remix, sveltekit, cra, gatsby, eleventy)
+- `dev:apps` `{ cwd }` -> `{ ok, apps: [{ sub, cmd, framework, defaultPort, builtin, subdir }] }` every site or app in the project folder (`sub: ''`) and its subfolders (one level, plus apps/ packages/ sites/ projects/; node_modules, dist, build, public and similar are skipped). The window runs the one of the open chat: `chats:list` gives each chat `app` (worked out after every run from the files zot wrote, or picked by hand through `chats:setMeta { app }`), `chats:app { key }` works it out once for an older chat. A subfolder site uses the dev id `<projectId>::<sub>` and keeps its settings in `project.apps[sub]` (`projects:update { id, patch: { app: sub, dev } }`).
+- `dev:start` `{ id, cwd, cmd?, port, lan?, label? }` -> `{ ok, port, pid }` starts it with the chosen port (PORT env plus the framework's own port flag; `lan` adds the host flag). Refuses a busy port with `{ ok: false, error, busyBy }`. `label` is how the person calls it ("TestStudio / auto-limar"): shown in `dev:list`, `dev:status` and in the "port is used by" error, whose `busyBy` then has `studio: true, id, label`; `dev:ports` gives `serverId` and `label` for ports held by Studio's own servers.
+- `dev:stop` `{ id }`, `dev:status` `{ id }` -> `{ ok, running, port, pid, startedAt, ready, url, lanUrl, log: last 200 lines }`
+- `dev:list` -> `{ ok, servers: [...] }`
+- `dev:ports` -> `{ ok, ports: [{ port, pid, name, mine }] }` listening TCP ports with the owning process name (common dev ports 3000-9999 first)
+- `dev:lanIp` -> `{ ok, ip }`
+Events: `dev:changed` `{ id }`, `dev:log` `{ id, line }`. All servers are stopped (process tree killed) when the app quits.
+
+### updates (electron/services/updates.cjs)
+- `update:check` -> `{ ok, current, latest, available, releaseDate, folder }` or `{ ok: false, error, noFolder | unreachable | empty }`. Reads `latest.yml` in the folder of the Studio setting `update.folder` (written there by tools\publish.bat). Also runs 15 s after start and every 6 h; a newer version emits `update:available { version }`.
+- `update:last` -> `{ ok, last }` the answer of the last check.
+- `update:install` copies the installer named in latest.yml (a plain file name next to it, `.exe` only) to %TEMP%\zot-studio-update, checks its SHA-512 against latest.yml, starts it and quits Studio. A mismatch deletes the copy and starts nothing. In tests it stops after the check (`{ started: false, testing: true }`).
+
+### site check (electron/services/sitecheck.cjs)
+- `site:scan` `{ id, baseUrl, widths: [360, 393, ...], maxPages?, startPath? }` -> `{ ok, issues, pages: [{ path, title, status }], failed: [{ path, msg }], widths, cancelled, ms, pagesTruncated }`
+  issue = `{ id, route, path, title, type: 'overflow'|'break'|'toobig'|'tap'|'small'|'zoom'|'alt', sev: 'error'|'warn', label, sel, sitePath (css path), msg, amount, count, widths: [...], worstW }`
+- `site:cancel` `{ id }`; event `site:progress` `{ id, done, total, path }`
+- `seo:scan` `{ baseUrl, paths: ['/', '/team'] }` -> `{ ok, score (0-100), pages: [{ path, checks: [{ id, label, ok, detail }] }], site: [{ id, label, ok, detail }] }` (lead)
+
+### settings (electron/services/zotcfg.cjs): see the settings task
+- `cfg:studioGet` -> `{ ok, settings }` with keys such as `git.confirmPushDefault`, `git.confirmMerge`, `git.protectedBranches`, `quality.responsive`, `quality.seo`, `quality.a11y`, `quality.blockCommitOnFail`, `dev.autoStart`, `dev.lan`. Event `settings:changed` `{ key }`.
+- `cfg:limits` `{ refresh? }` -> `{ ok, accounts: [{ provider: 'anthropic'|'openai-codex', name, plan?, windows: [{ id, label, percent (0-100), resetsAt (ISO), active? }], error? }], at }`. Subscription usage windows (5 hours, weekly, per model) read with the sign-in in auth.json from the provider's status endpoint: no tokens are spent, nothing changes, no token is ever returned. Cached 60 s. In test mode no provider is called (`testing: true`, or the prepared file named by `ZOT_STUDIO_TEST_LIMITS`).
+
+### projects: dev server detection (electron/services/store.cjs)
+- A project without a dev setup is looked at again after every run in it ends and when the project list loads, so a site that zot just created gets the dev server button by itself. `projects:update` `{ patch: { dev: null } }` switches it off for good (`devOff`); `{ patch: { redetect: true } }` looks again and switches it back on.
+
+### app (electron/main.cjs)
+- `app:info`, `app:pickFolder` `{ start?, title? }` -> `{ ok, path | null }`, `shell:openPath` `{ path }`, `shell:showItem` `{ path }`, `shell:openExternal` `{ url }`, `shell:openTerminal` `{ cwd }`, `shell:openEditor` `{ cwd?, file? }` (VS Code), `preview:lab` `{ ...params }` opens the Preview Lab window at `#lab?<params>`
+- `ai:commitMessage` `{ cwd }` -> `{ ok, message }` asks zot to write a commit message for the current changes (takes 5 to 30 s, costs tokens: call it only when the person clicks)
+- `projects:update` `{ id, patch }` (e.g. `{ dev: { cmd, port, path, lan } }`) -> `{ ok, project }`; event `projects:changed`
+## UI modules (src/app/)
+Shared shapes: `project = { id, name, path, hue, archived, dev: { cmd, port, path, lan } | null }` (`null` project = a chat without a folder).
+`toast(message)` shows a short confirmation. Dangerous actions confirm with `Modal` from `src/mockup/ui.jsx`.
+Devices come from `src/mockup/devices.js` (`loadMyDevices`, `saveMyDevices`, `deviceLibrary`, `allDevices`, `defaultDevices`, `cleanDevices`): that file has no demo data and may be imported.
+Do NOT import `src/mockup/Panels.jsx`, `Changes.jsx`, `Preview.jsx`, `Lab.jsx`, `StatusBar.jsx`, `Chat.jsx`: they pull demo data. Copy what you need. `src/mockup/gitActions.js` (hover explanations for every Git action) and `src/mockup/themes.js` are safe to import.
+
+- `src/app/GitUI.jsx` (git agent): `useGit(cwd)`, `StatusBar`, `ChangesPanel`, `GitPanel`, `BranchPicker`
+- `src/app/PreviewUI.jsx` + `src/app/Lab.jsx` (preview agent): `useDev(project)`, `DevPill`, `useSiteScan`, `ProblemList`, `PreviewPanel`, `ResponsiveBoard`, `DeviceManager`, Lab window
+- `src/app/Settings.jsx` (settings agent)
+- everything else (lead): `App.jsx`, `Sidebar.jsx`, `Chat.jsx`, `NewProject.jsx`, `Media.jsx`, `main.jsx`
+
+### projects, chats, runs, preview, media: owned by the lead (electron/main.cjs, electron/services/store.cjs, seo.cjs)
+- `projects:list` -> `{ ok, projects: [{ id, name, path, hue, archived, archivedAt, createdAt, dev: { cmd, port, path } | null }] }`
+- Chat object in the renderer (`src/store.js`, already written, keep using it): `{ key, sessionPath, cwd, provider, model, reasoning,
+  messages: [{ role: 'user'|'assistant'|'tool'|'compaction', time, blocks, pending?, failed?, interrupted? }], live: { text, reasoning, tools } | null,
+  progress: { [toolCallId]: text }, run: { runId, status: 'thinking'|'writing'|'tool'|'finishing', tool, startedAt } | null, queue, error, usage, lastUsage }`
+  Blocks: `{ type: 'text', text }`, `{ type: 'reasoning', text }`, `{ type: 'tool_call', id, name, args }`,
+  `{ type: 'tool_result', callId, isError, text, images }`, `{ type: 'image', src, mime }`.

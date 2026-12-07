@@ -1,0 +1,212 @@
+/* v4: resizable panels, problems list, large change sets, effort locked to the bottom, crash screens.
+   Loaded last, so equal-specificity rules here win over mockup.css. */
+
+/* ---------- drag handles */
+.rz { position: absolute; z-index: 30; display: grid; place-items: center; outline: 0; }
+.rz span { display: block; border-radius: 2px; background: transparent; transition: background .12s; }
+.rz-left, .rz-right { top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
+.rz-left { left: -5px; }
+.rz-right { right: -5px; }
+.rz-left span, .rz-right span { width: 2px; height: 100%; }
+.rz-top, .rz-bottom { left: 0; right: 0; height: 9px; cursor: ns-resize; }
+.rz-top { top: -5px; }
+.rz-bottom { position: relative; flex: none; margin: -4px 0 -5px; }
+.rz-top span, .rz-bottom span { height: 2px; width: 100%; }
+.rz:hover span, .rz.drag span, .rz:focus-visible span { background: var(--accent); }
+body.resizing-y, body.resizing-y * { cursor: ns-resize !important; user-select: none; }
+body.resizing-y iframe { pointer-events: none; }
+
+/* ---------- layout: every side panel has a width you choose */
+.side-wrap { position: relative; flex: none; display: flex; min-width: 0; }
+.side-wrap > .side { width: 100%; }
+.side-wrap > .crash { width: 100%; background: var(--side); border-right: 1px solid var(--line); }
+.side-panel { position: relative; flex: none; min-width: 0; max-width: none; animation: none; }
+.side-panel > .panel, .side-panel > .crash { flex: 1; min-width: 0; }
+.center { min-width: 0; }
+.panel { container-type: inline-size; container-name: panel; min-height: 0; }
+.panel-h { min-width: 0; }
+.panel-h > b { flex: none; }
+.panel-meta { min-width: 0; overflow: hidden; white-space: nowrap; }
+.thread { padding-left: clamp(16px, 5%, 36px); padding-right: clamp(16px, 5%, 36px); }
+.composer-wrap { padding-left: clamp(12px, 5%, 36px); padding-right: clamp(12px, 5%, 36px); }
+.cchip { min-width: 0; }
+.cchip-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.show-narrow { display: none; }
+@container panel (max-width: 520px) {
+  .hide-narrow { display: none; }
+  .show-narrow { display: inline; }
+  .wctl-dev { display: none; }
+}
+
+/* ---------- crash screen (one part of the window, never the whole app) */
+.crash { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 28px; text-align: center; color: var(--text); overflow: auto; }
+.crash.full { height: 100vh; background: var(--bg); }
+.crash > svg { color: var(--warn); }
+.crash b { font-size: 15px; font-weight: 650; }
+.crash code { max-width: 520px; font-family: var(--mono); font-size: 11.5px; padding: 8px 10px; border-radius: 8px; background: var(--sunken); color: var(--text-2); overflow-wrap: anywhere; box-shadow: inset 0 0 0 1px var(--line); }
+.crash-a { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+
+/* ---------- model menu: list scrolls, effort stays at the bottom */
+.pop.pop-flush { overflow: hidden; display: flex; flex-direction: column; }
+.mmenu { padding: 0; max-height: min(82vh, 720px); overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.mmenu-list { flex: 1; min-height: 60px; overflow-y: auto; padding: 6px; }
+.mmenu-eff { flex: none; padding: 10px 12px 10px; border-top: 1px solid var(--line-2); background: var(--raised); box-shadow: 0 -10px 18px -14px rgba(0, 0, 0, .55); }
+.mmenu-eff-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-width: 0; }
+.mmenu-eff-h .mrow-eff-l { margin: 0; flex: none; }
+.mmenu-eff-m { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mmenu-eff .eff { padding: 0; }
+.mmenu-eff .eff button { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mmenu-eff .eff-hint { padding: 7px 2px 0; min-height: 25px; }
+.mrow { min-width: 0; }
+.mrow-d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- preview */
+.pv-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.urlbar { min-width: 0; flex: none; }
+.url-btn { min-width: 0; cursor: pointer; text-align: left; }
+.url-btn:hover { box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
+.url-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+.url-bad { flex: none; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font: 700 10.5px/17px var(--font); text-align: center; }
+/* Every saved device stays reachable: the row wraps instead of running off the panel. */
+.devchips { flex: none; flex-wrap: wrap; overflow: visible; row-gap: 4px; }
+.dchip { max-width: 100%; min-width: 0; }
+.dchip-n { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@container panel (max-width: 470px) { .dchip-n { display: none; } }
+.wctl { flex: none; }
+/* The width label is centred on the thumb, so at 2560 px half of it used to stick out of the window. */
+.wctl .wtrack-wrap { margin: 0 10px; }
+.wctl-row { flex-wrap: wrap; row-gap: 6px; }
+.viewport { min-height: 90px; }
+.frame-focus { position: absolute; left: 8px; top: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); height: 24px; padding: 0 9px 0 7px; border-radius: 12px; background: var(--bad); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+
+.problems { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--panel); }
+.problems-h { flex: none; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: pointer; font-size: 12.5px; white-space: nowrap; overflow: hidden; outline: 0; }
+.problems-h:hover, .problems-h:focus-visible { background: var(--hover); }
+.problems-h b { font-weight: 650; }
+.problems-h .small { display: inline-flex; align-items: center; gap: 5px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600; flex: none; }
+.pill.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.bad-t { color: var(--bad); }
+.pb { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pb-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 2px 10px 8px; min-width: 0; }
+.pb-bar .seg { min-width: 0; overflow: hidden; }
+.pb-bar .seg button { padding: 0 8px; min-width: 0; }
+.pb-n { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 2px; }
+@container panel (max-width: 520px) { .pb-bar { flex-wrap: wrap; row-gap: 6px; } .pb-bar .seg { flex: 1 1 100%; display: flex; } .pb-bar .seg button { flex: 1; } }
+.pb-prog { flex: none; height: 2px; background: var(--line); }
+.pb-prog i { display: block; height: 100%; background: var(--accent); transition: width .15s; }
+.pb-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
+.pb-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 7px; font-size: 12.5px; line-height: 1.45; text-align: left; }
+button.pb-row:hover { background: var(--hover); }
+.pb-row.on { background: var(--sel); box-shadow: inset 0 0 0 1px var(--line-2); }
+.pb-ic { flex: none; margin-top: 2px; }
+.pb-row.error .pb-ic { color: var(--bad); }
+.pb-row.warn .pb-ic { color: var(--warn); }
+.pb-txt { flex: 1; min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.pb-txt b { color: var(--text); font-weight: 600; }
+.pb-path { color: var(--accent-text); font-weight: 600; font-size: 12px; }
+.pb-arrow { color: var(--muted); margin: 0 6px; }
+.pb-w { flex: none; max-width: 38%; text-align: right; font-size: 11px; color: var(--muted); padding-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container panel (max-width: 520px) { .pb-w { display: none; } }
+.pb-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 16px; text-align: center; font-size: 12.5px; color: var(--muted); }
+.pb-empty.ok { color: var(--ok); }
+.pb-foot { flex: none; padding: 6px 12px 8px; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb.compact .pb-bar { flex-wrap: wrap; padding: 8px 10px; }
+.pb.compact .pb-w { display: none; }
+
+/* ---------- changes: many files never push the diff or the commit box away */
+.chg-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chg-tools { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 8px 0 10px; }
+.chg-tools .search-in { flex: 1; min-width: 0; }
+.search-in.sm { height: 30px; padding: 0 6px 0 9px; border-radius: 8px; }
+.search-in.sm input { font-size: 13px; min-width: 0; }
+.nowrap { white-space: nowrap; }
+.demo-seg { opacity: .75; }
+.demo-seg:hover { opacity: 1; }
+.flist { flex: none; overflow-y: auto; overflow-x: hidden; min-height: 0; max-height: 40%; outline: 0; }
+.fl { min-width: 0; flex: none; }
+.fl.in { padding-left: 30px; height: 28px; }
+.fl-n { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-dir { display: flex; align-items: center; gap: 7px; width: 100%; height: 26px; padding: 0 10px 0 6px; border-radius: 6px; font-size: 11.5px; color: var(--muted); min-width: 0; position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.fl-dir:hover { color: var(--text-2); background: color-mix(in srgb, var(--panel) 80%, var(--text) 6%); }
+.fl-dir-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: var(--mono); }
+.fl-dir-c { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border-radius: 6px; background: var(--hover); }
+.fl-st.st-A { color: var(--ok); }
+.fl-st.st-D { color: var(--bad); }
+.fl-st.st-R { color: var(--info); }
+.flist-empty { padding: 16px 12px; font-size: 12.5px; color: var(--muted); text-align: center; }
+.diff-head { flex: none; gap: 8px; min-width: 0; padding-left: 12px; }
+.diff-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.diff-wrap { min-height: 80px; }
+.commit { flex: none; }
+.commit.shut { gap: 8px; padding-top: 9px; }
+.commit-h { min-width: 0; }
+.commit-tg { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--text-2); }
+.commit-tg:hover { color: var(--text); }
+.commit textarea { max-height: 22vh; resize: none; }
+.commit-actions { flex-wrap: wrap; row-gap: 6px; }
+
+/* ---------- media is per project */
+.media-btn { position: relative; }
+.media-n { position: absolute; right: -1px; top: -1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--raised); color: var(--text-2); font: 700 9px/14px var(--mono); text-align: center; box-shadow: 0 0 0 1px var(--line-2); }
+.md-scope { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--hover); color: var(--text-2); font-size: 12px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-scope i { width: 8px; height: 8px; border-radius: 3px; flex: none; }
+
+/* ---------- lab */
+.lab-side { position: relative; min-width: 0; animation: none; }
+.lab-tabs button { padding: 0 6px; min-width: 0; }
+.lab-site { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; container-name: panel; }
+.lab-page { height: 30px; max-width: 220px; min-width: 0; padding: 0 8px; border: 0; outline: 0; border-radius: 8px; background: var(--sunken); color: var(--text); font: 500 12px var(--mono); box-shadow: inset 0 0 0 1px var(--line); }
+.lab-page:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.lab-page { max-width: 270px; }
+.lab-top { min-width: 0; overflow: hidden; }
+.lab-top > * { flex-shrink: 0; }
+.lab-top > .lab-url { flex-shrink: 1; }
+.lab-top > .muted { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lab-top > .grow { flex-shrink: 1; min-width: 0; }
+/* Narrow Lab window: drop the nice-to-haves so the controls that matter stay reachable. */
+@media (max-width: 1500px) { .lab-top > .lab-url { display: none; } }
+@media (max-width: 1240px) { .lab-top > .muted, .lab-top > .lab-dim { display: none; } }
+@media (max-width: 1060px) { .lab-top > .seg:last-of-type { display: none; } .lab-top > .btn { font-size: 0; gap: 0; padding: 0 9px; } }
+@media (max-width: 860px) { .lab-top > .lab-title, .lab-top > .ovf { display: none; } .lab-page { max-width: 190px; } }
+@media (max-width: 860px) { .lab-side { max-width: 46vw; } }
+.lab-tabs .cnt { margin-left: 4px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 10px; }
+.lab-tabs button { gap: 0; overflow: hidden; }
+
+/* ---------- status bar never runs off the window: names shorten first, then extras hide */
+.main { container-type: inline-size; container-name: main; }
+.sbar { min-width: 0; overflow: hidden; }
+.sbar > .sb, .sbar > .tip-anchor { min-width: 0; flex: 0 1 auto; }
+.sbar > .sb-folder { flex-shrink: 2; min-width: 44px; }
+.sbar > .sb-repo { flex-shrink: 3; min-width: 40px; }
+.sbar > .sb-branch { flex-shrink: 1; min-width: 60px; }
+.sbar > .sb > span.sb-t, .sbar > .sb > span.mono, .sbar > .sb.muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sbar > .sb > svg, .sb-dirty, .sb-ab { flex: none; }
+.sbar > .sb-group, .sbar > .sb-dev { flex: none; }
+.sbar > .grow { min-width: 4px; }
+.sb-lan { display: inline-flex; align-items: center; gap: 6px; }
+@container main (max-width: 900px) { .sb-lan, .sb-repo .sb-dim { display: none; } .sb-group { margin-left: 2px; } }
+@container main (max-width: 700px) { .sb-repo { display: none; } }
+.hdr { min-width: 0; }
+.hdr-tools { min-width: 0; }
+@container main (max-width: 760px) { .tabs3 button { padding: 0 8px; font-size: 0; gap: 0; } .tabs3 button .cnt { font-size: 10.5px; margin-left: 4px; } .live-chip { display: none; } }
+.flist { scroll-padding-top: 30px; }
+
+/* ---------- device board header wraps instead of pushing its close button out */
+.board { min-width: 0; }
+.board-h { height: auto; min-height: 50px; flex-wrap: wrap; row-gap: 6px; padding-top: 8px; padding-bottom: 8px; min-width: 0; }
+.board-h > .muted.mono { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-h > .grow { min-width: 0; }
+.media-host { min-width: 0; overflow: hidden; }
+.newchat { min-width: 0; max-width: 100%; }
+
+.side-list { padding-bottom: 60px; } /* room for the floating tour bar of the mockup */
+
+/* ---------- small robustness fixes */
+.toast { max-width: min(92vw, 720px); overflow: hidden; }
+.hdr-crumbs { min-width: 40px; }
+.pname, .node-t { min-width: 0; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+input:focus-visible, textarea:focus-visible, .rz:focus-visible { outline: 0; }

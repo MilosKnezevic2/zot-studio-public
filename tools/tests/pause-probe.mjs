@@ -1,0 +1,31 @@
+// Lead: does pause.ps1 really freeze a process tree and let it go on exactly where it was? A throwaway node child
+// counts every 100 ms (and starts its own grandchild that counts too). Nothing else is touched.
+import { spawn, execFile } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ps1 = path.join(here, '..', '..', 'electron', 'pause.ps1');
+const run = (mode, pid) => new Promise(r => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Id', String(pid), '-Mode', mode], { windowsHide: true }, (e, out) => r(String(out || e).trim())));
+const code = `let n=0; const { spawn } = require('child_process'); const g = spawn(process.execPath, ['-e', "let m=0; setInterval(()=>process.stdout.write('g'+(++m)+' '),100)"], { stdio: ['ignore','pipe','ignore'] }); g.stdout.on('data', d => process.stdout.write(String(d))); setInterval(()=>process.stdout.write('c'+(++n)+' '),100);`;
+const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+let out = '';
+child.stdout.on('data', d => { out += d; });
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const last = (k) => { const m = [...out.matchAll(new RegExp(k + '(\\d+) ', 'g'))]; return m.length ? +m[m.length - 1][1] : 0; };
+await sleep(1500);
+const t0 = Date.now();
+console.log('suspend ->', await run('suspend', child.pid), `(${Date.now() - t0} ms)`);
+await sleep(300);
+const c1 = last('c'), g1 = last('g');
+await sleep(2000);
+const c2 = last('c'), g2 = last('g');
+console.log('while paused: child', c1, '->', c2, ' grandchild', g1, '->', g2, c1 === c2 && g1 === g2 ? 'FROZEN' : 'STILL RUNNING');
+const t1 = Date.now();
+console.log('resume ->', await run('resume', child.pid), `(${Date.now() - t1} ms)`);
+await sleep(1000);
+const c3 = last('c'), g3 = last('g');
+console.log('after resume: child', c2, '->', c3, ' grandchild', g2, '->', g3, c3 > c2 && g3 > g2 ? 'GOES ON' : 'STUCK');
+console.log('continues from the same number (no restart):', c3 > c2 && c3 < c2 + 30 ? 'yes' : 'no');
+console.log('gone pid ->', await run('suspend', 999999));
+child.kill();
+spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });

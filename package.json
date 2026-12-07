@@ -1,0 +1,68 @@
+{
+  "name": "zot-studio",
+  "productName": "Zot Studio",
+  "version": "1.0.0",
+  "description": "Desktop app for the zot coding agent: chats, projects, Git and GitHub, dev server, live preview and responsive checks.",
+  "author": "Milos Knezevic",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "electron": "electron .",
+    "dev": "vite",
+    "test": "node tools/tests/unit/run-all.mjs",
+    "dist": "vite build && electron-builder --win --x64 --publish never",
+    "dist:dir": "vite build && electron-builder --win --x64 --dir --publish never"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "dompurify": "^3.2.6",
+    "highlight.js": "^11.11.1",
+    "lucide-react": "^0.468.0",
+    "marked": "^15.0.12",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^38.0.0",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.0.0"
+  },
+  "build": {
+    "appId": "com.milosknezevic.zotstudio",
+    "productName": "Zot Studio",
+    "copyright": "Copyright (c) 2026 Milos Knezevic",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "build/icon.png",
+      "package.json",
+      "!dist/mockup.html",
+      "!dist/assets/mockup-*.js",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "asarUnpack": ["electron/pause.ps1", "electron/zot-ext/**"],
+    "npmRebuild": false,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "artifactName": "Zot-Studio-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Zot Studio",
+      "uninstallDisplayName": "Zot Studio",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

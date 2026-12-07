@@ -1,0 +1,4 @@
+[
+  ["for (const px of [340, 520, 900]) {", "for (const px of [340, 520, 840]) {"],
+  ["B.ok('the page is still visible (the frame has height)', T.h('.side-panel .frame-wrap') > 60,", "B.ok('the page is still visible (the frame is at least 60 px high)', T.h('.side-panel .frame-wrap') >= 60,"]
+]

@@ -1,0 +1,105 @@
+# Zot Studio
+
+A Windows desktop app for the [zot](https://zot.sh) coding agent. Zot Studio is the window; the work behind it is done by `zot`. Every chat message starts a real `zot` process, and every chat is a normal zot session.
+
+## Features
+
+- **Projects and chats**: sidebar by project or by date, sub-chats (branching a conversation), archive, full-text search across chats (Ctrl K).
+- **New project**: an existing folder, a new folder or a clone from GitHub. Choose right away: no GitHub, connect to an existing repo, or create a new one (private or public).
+- **Git and GitHub**: status bar with the branch and one-click actions, all branches with their last change, a changes panel with diffs, commit, push, pull, pull requests and Squash & merge.
+- **Dev server**: start and stop, pick a port, see which ports are taken and by whom, the address and a QR code for your phone.
+- **Preview**: the real page from the dev server at the widths of your devices, a list of problems per page and width, and the Preview Lab in its own window.
+- **Awareness**: every message carries a short `<studio-context>` block, so zot knows what changed outside the chat, what you see in the Preview, and what other chats did. A zot extension stops zot from overwriting a file someone changed after zot last read it.
+- **Costs and control**: pause and resume a running task, budget warnings, cost per chat and project.
+- **Settings**: sign-in to AI providers, models, skills, MCP servers, tools, rules (AGENTS.md), quality checks, Git safety, backup.
+
+Chats are plain zot sessions in `%LOCALAPPDATA%\zot\sessions`, so you can also continue them from a terminal.
+
+## Requirements
+
+- Windows 10 or 11, x64.
+- [zot](https://zot.sh) (`zot.exe`). If it is missing, Studio says so on first start and lets you install it or pick where `zot.exe` is.
+- An account with an AI provider that zot supports (you sign in from Settings).
+- Optional, for Git and GitHub features: [Git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com) (`gh auth login`).
+- To build from source: [Node.js](https://nodejs.org) 20 or newer.
+
+## Install
+
+### With the installer
+
+1. Build the installer (see [Build the installer](#build-the-installer)) or get `Zot-Studio-Setup-<version>.exe` from whoever shares it with you.
+2. Run it. You can choose the install folder; no admin rights are needed.
+3. Start Zot Studio, open Settings and sign in to your AI provider.
+
+The installer is not code-signed, so Windows SmartScreen asks for confirmation on the first start (More info, Run anyway).
+
+### From source
+
+```powershell
+git clone https://github.com/MilosKnezevic2/zot-studio-public.git
+cd zot-studio-public
+npm install
+npm start
+```
+
+`start.bat` does the same: it installs packages and builds the UI when they are missing, then starts the app. `tools\create-shortcut.ps1` puts a shortcut to it on your desktop.
+
+## Build the installer
+
+```powershell
+npm run dist
+```
+
+or `tools\dist.bat` (log in `tools\dist.log`). The result is `release\Zot-Studio-Setup-<version>.exe`.
+
+## Updates through a shared folder
+
+New versions go through one folder that everyone can see (a network share, Syncthing, OneDrive). No accounts, tokens or internet needed.
+
+1. On your machine: raise `version` in `package.json` (for example 1.0.0 to 1.1.0), then run `tools\dist.bat`.
+2. Run `tools\publish.bat \\server\share\ZotStudio` (or any shared folder). It copies the installer and `latest.yml`, the installer first.
+3. Once on every other machine: Settings, About, Updates, Choose, and pick that folder.
+
+Studio checks the folder on start and every 6 hours. When it finds a newer version it shows an "Install now" bar. Before running the installer it copies it to `%TEMP%` and checks its SHA-512 against `latest.yml`; if they do not match, nothing runs. Running tasks and dev servers are stopped before Studio closes for the install.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| Ctrl N | New chat |
+| Ctrl K | Search and commands |
+| Ctrl B | Show or hide the sidebar |
+| Enter | Send |
+| Shift Enter | New line |
+| Esc twice | Stop zot |
+
+## Development
+
+```powershell
+npm install
+npm start        # build the UI, then start Electron
+npm run dev      # Vite dev server for the UI only
+npm test         # unit tests for the services (git, dev server, settings, awareness, ...)
+npm run dist     # build the installer into release\
+```
+
+App tests run the real app in a hidden window with a temporary profile and a scripted stand-in for zot, so they never touch your real chats and never spend tokens:
+
+```powershell
+tools\tests\app-bg.bat a11-sites
+```
+
+The result is in `tools\tests\out\a11-sites.log` (`SUMMARY x/y passed`). See [docs/TESTING.md](docs/TESTING.md) for the rules and the step-file format.
+
+## Project layout
+
+- `electron/main.cjs`, `electron/preload.cjs`: main process, a single IPC bridge (`zs:invoke`), security limits, windows.
+- `electron/zot.cjs`: finds `zot.exe`, the zot home folder and sessions.
+- `electron/services/`: `store` (projects, chats, running zot), `awareness`, `git`, `github`, `devserver`, `sitecheck`, `seo`, `checks`, `costs`, `updates`, `zotcfg`.
+- `electron/zot-ext/studio-ext.cjs`: the zot extension Studio passes with `--ext` (overwrite guard and the `studio` tool). It is never installed globally.
+- `src/app/`: the UI (React). `src/mockup/`: the design reference whose CSS and base parts the UI reuses.
+- `docs/CONTRACT.md`: the IPC contract between the UI and the services.
+
+## License
+
+[MIT](LICENSE)

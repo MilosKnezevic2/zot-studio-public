@@ -1,0 +1,96 @@
+/* Extras for the real preview (src/app/PreviewUI.jsx, src/app/Lab.jsx). Everything new is prefixed pvx-. */
+
+/* A side panel never takes more room than the window has: the chat keeps 300 px, the panel at least 340 px.
+   (The stored width can be wider than a window that was made smaller afterwards.) */
+.content > .side-panel { max-width: max(340px, calc(100% - 300px)); }
+
+/* Low window: one scrolling row of device buttons, no scale labels, so the page keeps some height. */
+.pvx-short .devchips { flex-wrap: nowrap; overflow-x: auto; }
+.pvx-short .devchips .dchip { flex: none; }
+.pvx-short .wlabels { display: none; }
+.pvx-short .viewport { padding-top: 8px; padding-bottom: 8px; }
+
+/* The width number is the main value of the preview: full text colour, not the grey of its "px" label (that grey
+   measured 2.7:1 to 2.9:1 on the light themes, below the 3:1 minimum for large text). */
+.wnum input, .lab-step input { color: var(--text); }
+
+/* "Still loading after 30 seconds": a small bar over the bottom of the page, the page stays visible above it. */
+.pvx-slow { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px;
+  max-width: calc(100% - 24px); padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line-2); box-shadow: 0 6px 20px rgba(0, 0, 0, .28); font-size: 12.5px; }
+.pvx-slow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvx-slow .btn { flex: none; }
+
+/* The Problems list has a fixed height; in a narrow, low panel its bar wraps onto two rows and the footer used to spill
+   out of the box over the status bar (it covered the dev server button at 900x560). The box keeps its content in. */
+.pv-body > .problems.open { overflow: hidden; }
+
+/* A <webview> swallows mouse events: while something is being dragged it must let them through. */
+body.resizing webview, body.resizing-y webview { pointer-events: none; }
+
+.pvx-wv { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; }
+.pvx-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; background: #fff; }
+.bframe .pvx-wv, .bframe .pvx-wv webview { pointer-events: none; }
+.bframe { cursor: pointer; outline: 0; text-align: left; }
+.bframe:focus-visible .frame-wrap { box-shadow: 0 0 0 2px var(--accent), 0 18px 40px -18px rgba(0, 0, 0, .6); }
+.lab-view .pvx-wv { border-radius: 0; }
+
+.pvx-loadbar { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 4; overflow: hidden; border-radius: 8px 8px 0 0; pointer-events: none; }
+.pvx-loadbar i { display: block; width: 40%; height: 100%; background: var(--accent); animation: pvx-slide 1.1s linear infinite; }
+@keyframes pvx-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+.pvx-over { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px; text-align: center; border-radius: 8px; background: var(--panel); color: var(--text); overflow: hidden; }
+.pvx-over b { font-weight: 650; font-size: 14px; }
+.pvx-over .muted { max-width: 100%; overflow-wrap: anywhere; font-size: 12.5px; }
+
+/* address field inside the pill-shaped url box */
+.pvx-url { cursor: text; padding-right: 4px; min-width: 0; }
+.pvx-url:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.pvx-host { flex: 0 1 auto; min-width: 0; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.pvx-url input { flex: 1 1 60px; min-width: 40px; width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: var(--text); font: inherit; text-overflow: ellipsis; }
+.pvx-url .ibtn { flex: none; }
+@container panel (max-width: 430px) { .pvx-host { display: none; } }
+.pvx-pages { max-height: min(60vh, 420px); overflow-y: auto; }
+.pvx-pages .mi-label, .pvx-pages .mi-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvx-pages .mi-main { min-width: 0; }
+
+/* server states */
+.pvx-state { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; overflow: hidden; }
+.pvx-state b { font-weight: 650; font-size: 15px; }
+.pvx-state .mono { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvx-state .btn { margin-top: 6px; }
+.pvx-tail { width: 100%; max-width: 560px; max-height: 120px; margin: 4px 0 0; padding: 8px 10px; overflow: hidden; border-radius: 8px; text-align: left; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pvx-err { max-width: 100%; color: var(--bad); font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* dev server popover */
+.pvx-logs { max-height: 190px; min-height: 44px; overflow: auto; overflow-wrap: anywhere; }
+.pvx-loghead { display: flex; align-items: center; gap: 8px; }
+.pvx-cmd { font-family: var(--mono); font-size: 12px; }
+.pvx-hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.pvx-install { margin: 10px 14px 0; padding: 10px 12px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--text-2); background: color-mix(in srgb, var(--warn) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 30%, transparent); }
+.pvx-install b { color: var(--text); }
+.devp .portin { flex-wrap: wrap; }
+.devp .devp-warn span { min-width: 0; overflow-wrap: anywhere; }
+.devp .devp-h .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devp .devp-actions { flex-wrap: wrap; }
+.devp .port-row .muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvx-pill-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* device board */
+.pvx-bload { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; background: var(--panel); color: var(--muted); font-size: 12px; text-align: center; overflow: hidden; }
+.pvx-path { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 420px; }
+.pvx-path .input { flex: 1 1 120px; min-width: 80px; height: 30px; font: 500 12px var(--mono); }
+.pvx-path .lab-page { flex: 0 1 200px; }
+.pvx-more { padding: 8px 10px; font-size: 12px; color: var(--muted); text-align: center; }
+
+/* lab */
+.lab-top > .pvx-path { flex: 1 1 240px; flex-shrink: 1; max-width: 560px; }
+.pvx-ua { display: block; padding: 7px 9px; border-radius: 8px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); font-size: 10.5px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.pvx-phone { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.pvx-phone .lan-txt { flex: 1; }
+.pvx-culprit { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 3px 7px; border-radius: 6px; background: var(--sunken); color: var(--text-2); font-family: var(--mono); font-size: 11.5px; text-align: left; }
+.pvx-culprit:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+.pvx-culprit span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvx-culprit em { flex: none; font-style: normal; font-weight: 600; color: var(--bad); }
+.lab-row.warn .pvx-culprit em { color: var(--warn); }
+.pvx-labstate { margin: auto; }

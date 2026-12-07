@@ -1,0 +1,27 @@
+@echo off
+rem Lead: unit tests and the app tests a11-a15, three rounds, hidden. Summary in %TEMP%\zs-round-3x.log. Run through tools\bg.ps1.
+set ZOT_STUDIO_TEST_HIDDEN=1
+cd /d %~dp0..\..
+echo start %DATE% %TIME% > %TEMP%\zs-round-3x.log
+call npx vite build --outDir .tmp-ui --logLevel error >> %TEMP%\zs-round-3x.log 2>&1
+for %%i in (1 2 3) do (
+  echo ==== round %%i >> %TEMP%\zs-round-3x.log
+  node tools\tests\unit\run-all.mjs >> %TEMP%\zs-round-3x.log 2>&1
+  node tools\tests\unit\limits.test.mjs 2>&1 | findstr /c:SUMMARY >> %TEMP%\zs-round-3x.log
+  for %%t in (a11-sites a12-rescue a13-settings a14-work) do (
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\stop-test-electrons.ps1 >nul
+    call tools\tests\app-bg.bat %%t
+    ping -n 80 127.0.0.1 >nul
+    echo ---- %%t >> %TEMP%\zs-round-3x.log
+    findstr /c:FAIL tools\tests\out\%%t.log >> %TEMP%\zs-round-3x.log
+    findstr /c:PASS tools\tests\out\%%t.log | %SystemRoot%\System32\find.exe /c /v "" >> %TEMP%\zs-round-3x.log
+  )
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\stop-test-electrons.ps1 >nul
+  call tools\tests\app-bg.bat a15-aware - - site
+  ping -n 80 127.0.0.1 >nul
+  echo ---- a15-aware >> %TEMP%\zs-round-3x.log
+  findstr /c:FAIL tools\tests\out\a15-aware.log >> %TEMP%\zs-round-3x.log
+  findstr /c:SUMMARY tools\tests\out\a15-aware.log >> %TEMP%\zs-round-3x.log
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\stop-test-electrons.ps1 >nul
+echo end %DATE% %TIME% >> %TEMP%\zs-round-3x.log

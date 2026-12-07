@@ -1,0 +1,5 @@
+[
+  ["break: '<h1 style=\"word-break:break-all;font-size:32px;margin:0\">", "break: '<h1 style=\"word-break:break-all;font-size:24px;margin:0\">"],
+  ["'break-ok': '<h1 style=\"font-size:32px;margin:0\">", "'break-ok': '<h1 style=\"font-size:24px;margin:0\">"],
+  ["Big launch sale ends on Friday night</h2>", "Big launch sale ends on Friday night for everyone</h2>", true]
+]

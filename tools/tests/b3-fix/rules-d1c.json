@@ -1,0 +1,3 @@
+[
+  ["(await hit('127.0.0.1:4870/ok')) === 'hits:0' && (await hit('localhost:4870/site/about')) !== 'hits:0', [await hit('127.0.0.1:4870/ok'), await hit('localhost:4870/site/about')]);", "(await hit('127.0.0.1:4870/ok')) === 'hits:0' && (await hit('localhost:4870/site/missing')) === 'hits:1', [await hit('127.0.0.1:4870/ok'), await hit('localhost:4870/site/missing')]);"]
+]

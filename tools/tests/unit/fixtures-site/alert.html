@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alert loop</title>
+<script>
+// Runs before dom-ready: the worst case. The title tells the test whether alert was already silenced.
+document.title = 'Alert loop ' + (/\[native code\]/.test(String(window.alert)) ? 'native' : 'quiet');
+for (var i = 0; i < 20; i++) {
+  try { alert('early ' + i); } catch (e) {}
+  try { window.open('__OTHER__/popup-early', '_blank'); } catch (e) {}
+}
+</script>
+</head>
+<body style="font:16px system-ui;margin:20px">
+<h1>Alert loop</h1>
+<p>This page keeps calling alert, confirm, prompt, print and window.open.</p>
+<script>
+var n = 0;
+setInterval(function () {
+  n++;
+  try { alert('late ' + n); } catch (e) {}
+  try { confirm('sure?'); } catch (e) {}
+  try { prompt('name?'); } catch (e) {}
+  try { window.print(); } catch (e) {}
+  try { window.open('__OTHER__/popup-late', '_blank', 'width=300,height=200'); } catch (e) {}
+  try { window.open('/popup-same'); } catch (e) {}
+}, 20);
+window.onbeforeunload = function (e) { e.preventDefault(); e.returnValue = 'stay'; return 'stay'; };
+try { navigator.geolocation.getCurrentPosition(function () {}, function () {}); } catch (e) {}
+try { Notification.requestPermission(); } catch (e) {}
+</script>
+</body></html>
