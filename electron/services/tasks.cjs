@@ -337,6 +337,8 @@ async function taskEnded(l, t, info) {
   const skip = t.skipping, stop = t.stopping;
   delete t.skipping; delete t.stopping;
   if (skip) t.status = 'skipped';
+  // Continue pressed while zot was still stopping: the stopped task runs again.
+  else if (stop && l.status === 'running') { t.status = 'pending'; t.error = ''; t.runId = null; t.startedAt = null; t.endedAt = null; }
   else if (stop) { t.status = 'failed'; t.error = 'Stopped by you.'; }
   else if (info.stopped) { t.status = 'failed'; t.error = 'zot was stopped.'; }
   else if (info.error || info.code !== 0) {
@@ -380,6 +382,7 @@ function planList({ projectId, prompt, ...o } = {}) {
   if (!ask) return fail('Say what zot should plan.');
   if (BUSY.includes(l.status)) return fail('The list is running. Plan when it has stopped.');
   if (l.plan && l.plan.status === 'running') return fail('zot is already planning.');
+  if (l.tasks.length >= LIMIT) return fail(`The list is full (${LIMIT} tasks). Remove finished ones first.`);
   const m = okModel(o);
   if (!m.model) return fail('Choose a model first.');
   const p = project(projectId);
@@ -407,7 +410,12 @@ function planReceived(runId, m) {
   const room = LIMIT - l.tasks.length;
   const add = raw.map(x => cleanTask({ ...(isObj(x) ? x : {}), id: undefined, status: 'pending' })).filter(Boolean);
   if (!add.length) return fail('The list is empty. Call propose_tasks again with at least one task, each with a title and a prompt.');
-  if (room <= 0) return fail(`The list is full (${LIMIT} tasks).`);
+  if (room <= 0) {
+    // Tasks were added while zot planned. The plan fails with that reason; zot is told to stop.
+    l.plan.status = 'failed'; l.plan.error = `The list filled up while zot was planning (${LIMIT} tasks). Remove finished ones and plan again.`;
+    changed(l);
+    return fail(`The list is full (${LIMIT} tasks). Stop now.`);
+  }
   for (const t of add.slice(0, room)) { t.id = uid(); l.tasks.push(t); }
   const summary = isObj(m) ? str(m.summary, GOAL).trim() : '';
   if (summary) l.goal = summary;

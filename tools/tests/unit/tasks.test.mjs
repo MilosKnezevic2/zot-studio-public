@@ -273,6 +273,21 @@ await test('run: stop or skip pressed while zot is still starting stops zot once
     ok(stops.some(s => s.runId === t.runId), how + ': zot is stopped as soon as it has started');
   }
 });
+await test('run: Continue pressed right after Stop, before zot has ended, runs the stopped task again', async () => {
+  fresh();
+  await add('A'); await add('B');
+  await H['tasks:start'](sel); await tick();
+  const first = list().tasks[0].runId;
+  ok((await H['tasks:stop']({ projectId: 'p1' })).ok);
+  // zot has not ended yet; the person presses Continue.
+  const c = await H['tasks:start'](sel); await tick();
+  ok(c.ok, c.error);
+  await T.runEnded({ runId: first, chatKey: list().tasks[0].chatKey, code: 1, stopped: true, sessionPath: null }); await tick();
+  eq(list().status, 'running', 'the list goes on'); eq(starts.length, 2, 'the stopped task starts again');
+  eq(list().tasks[0].status, 'running'); ok(list().tasks[0].runId !== first);
+  await finish(0); await finish(0);
+  eq(list().status, 'done');
+});
 await test('run: a task failing while the list is paused stops the list', async () => {
   fresh();
   await add('A'); await add('B');
@@ -378,6 +393,21 @@ await test('plan: proposed tasks are cut to the limits', async () => {
   const got = T.planReceived(r.runId, { tasks: [1, 2, 3, 4].map(i => ({ title: 'x'.repeat(400), prompt: 'p' + i })) });
   ok(got.ok); eq(got.count, 2); eq(list().tasks.length, 50); eq(list().tasks[49].title.length, 200);
   eq(T.planReceived('nope', null).ok, false);
+});
+
+await test('plan: a full list is refused before zot starts, and a list that filled up meanwhile says why', async () => {
+  fresh();
+  for (let i = 0; i < 50; i++) await add('t' + i);
+  const r = await H['tasks:plan']({ ...sel, prompt: 'more' }); await tick();
+  eq(r.ok, false, 'refused'); ok(/full|at most 50/.test(r.error || ''), r.error); eq(starts.length, 0, 'zot not started');
+  // The list fills up while zot plans: the plan fails with that reason, not with "did not return a task list".
+  fresh();
+  for (let i = 0; i < 49; i++) await add('t' + i);
+  const r2 = await H['tasks:plan']({ ...sel, prompt: 'more' }); await tick();
+  await add('late');
+  eq(T.planReceived(r2.runId, { tasks: [{ title: 'x', prompt: 'y' }] }).ok, false);
+  await T.runEnded({ runId: r2.runId, chatKey: r2.chatKey, code: 0, sessionPath: null }); await tick();
+  eq(list().plan.status, 'failed'); ok(/filled up/.test(list().plan.error), list().plan.error); eq(list().tasks.length, 50);
 });
 
 console.log(`SUMMARY ${pass}/${total} passed`);

@@ -150,11 +150,12 @@ Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ o
   first). `tasks:retry { projectId }` = start with the list's model. `tasks:pause { projectId, pause }` pauses the running zot
   (`run:pause`) and holds the list (`warning` when zot could not be frozen). `tasks:skip { projectId, id? }` stops the running task
   (or marks a pending or failed one) as skipped and goes on. `tasks:stop { projectId }` stops the running task (failed, "Stopped by you")
-  and the list.
+  and the list. Start (Continue) pressed before that zot has ended puts the stopped task back in line: it runs again.
 - `tasks:plan { projectId, prompt, provider, model, reasoning }` starts the read-only plan run: `store.startRun(o, { plan: true })` adds
   `--tools read,glob`, always loads Studio's extension and sets `ZOT_STUDIO_PLAN=1`, so the extension registers `propose_tasks
   { summary, tasks: [{ title, prompt }] }`. Its call reaches the bridge as op `plan`; only the list whose `plan.runId` is that run accepts
-  it (once). The tasks are added as pending and nothing runs until `tasks:start`.
+  it (once). The tasks are added as pending and nothing runs until `tasks:start`. A full list (50) is refused before zot starts;
+  a list that fills up while zot plans fails the plan with that reason.
 - A task is failed when zot exits with an error or is stopped, or when the project has automatic checks (`settings.checksAuto`) and they
   fail. The list then stops (`failed`) and waits for the person. With all run places taken the list is `waiting` and starts with the next
   run end (waiting lists get a freed place before a task's checks run). In one chat mode the list also waits while the person's own
