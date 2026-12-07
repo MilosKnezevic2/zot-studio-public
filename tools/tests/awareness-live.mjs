@@ -2,7 +2,8 @@
 //  A) studio tool: zot is asked to call studio(journal) and studio(view) and report what it got.
 //  B) guard: zot reads a file, the test changes it "by hand" while zot waits in a shell command, then zot must edit it:
 //     the edit must be refused and the file must end with both changes.
-// Usage: node tools/tests/awareness-live.mjs [model]
+//  P) plan run of a task list: read and glob only, Studio's own extension registers propose_tasks, the list must arrive.
+// Usage: node tools/tests/awareness-live.mjs [model] [A|B|C|P]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,11 +29,12 @@ fs.mkdirSync(path.join(userData, 'journal'), { recursive: true });
 const jf = require('node:crypto').createHash('sha1').update(proj.toLowerCase()).digest('hex').slice(0, 16);
 fs.writeFileSync(path.join(userData, 'journal', jf + '.jsonl'), JSON.stringify({ t: Date.now() - 3600e3, task: 'Make the header sticky', files: ['header.css'], outcome: 'finished', summary: 'Header is sticky with a 64 px height.', chat: null, ms: 40000 }) + '\n');
 
-async function run(runId, prompt, onEvent) {
+async function run(runId, prompt, onEvent, plan) {
   const r = { runId, chatKey: 'new:' + runId, cwd: proj, prompt, started: Date.now() };
   A.runStarted(r);
-  let env = await A.runEnv(runId);
-  const dir = A.extensionDir();
+  let env = await A.runEnv(runId, !!plan);
+  const dir = A.extensionDir(!!plan);
+  if (plan) env = { ...env, ZOT_STUDIO_PLAN: '1' };
   // ZS_LIVE_EXE=<installed Zot Studio.exe>: the extension runs as on a PC without Node (the exe in Node mode, the
   // script from app.asar.unpacked, no node.exe on zot's PATH).
   if (process.env.ZS_LIVE_EXE) {
@@ -43,7 +45,7 @@ async function run(runId, prompt, onEvent) {
     const PATH = String(process.env.PATH || '').split(path.delimiter).filter(d => { try { return d && !fs.existsSync(path.join(d, 'node.exe')); } catch { return true; } }).join(path.delimiter);
     env = { ...env, ELECTRON_RUN_AS_NODE: '1', PATH, Path: PATH };
   }
-  const args = ['--json', '--no-session', '--no-mcp', '--no-skill', '--model', MODEL, '--cwd', proj, '--ext', dir];
+  const args = ['--json', '--no-session', '--no-mcp', '--no-skill', '--model', MODEL, '--cwd', proj, '--ext', dir, ...(plan ? ['--tools', 'read,glob'] : [])];
   const p = spawn('zot', args, { cwd: proj, env: { ...process.env, NO_COLOR: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const tools = []; let text = ''; let buf = ''; let err = '';
   p.stdout.setEncoding('utf8');
@@ -88,6 +90,15 @@ if (which.includes('C')) {
   const rb = await b; const ra = await aRun;
   const final = fs.readFileSync(path.join(proj, 'notes2.txt'), 'utf8');
   res.C = { a: ra && ra.tools.filter(t => t.name).map(t => t.name), b: rb.tools.filter(t => t.name).map(t => t.name), refused: rb.tools.filter(t => t.result && /Not applied/.test(t.text)).map(t => t.text.slice(0, 300)), final, keptBoth: /chat A/.test(final) && /chat B/.test(final) };
+}
+if (which.includes('P')) {
+  const T = require('../../electron/services/tasks.cjs');
+  const ts = { projects: state.projects, chatMeta: {}, taskLists: { p1: { id: 'L', mode: 'separate', status: 'idle', plan: { status: 'running', runId: 'live-p-0001', prompt: 'x' }, tasks: [] } } };
+  T._setCtx({ state: () => ts, saveState() {}, emit() {}, settings: { get: (k, fb) => fb }, log() {} });
+  const t0 = Date.now();
+  const p = await run('live-p-0001', 'Add a short "Contact" section to notes.txt and a test that checks it exists.\n\n' + T.PLAN_RULES, null, true);
+  const l = ts.taskLists.p1;
+  res.P = { code: p.code, ms: Date.now() - t0, calls: p.tools.filter(t => t.name).map(t => t.name), wrote: p.tools.some(t => /^(write|edit|bash)$/.test(t.name || '')), plan: l.plan.status, goal: l.goal, tasks: l.tasks.map(t => ({ title: t.title, prompt: t.prompt.slice(0, 120) })), notesUnchanged: fs.readFileSync(path.join(proj, 'notes.txt'), 'utf8') === 'line one\nline two\n', stderr: p.err.slice(-400) };
 }
 console.log(JSON.stringify(res, null, 1));
 console.log('LOGS', logs.filter(l => !/awareness:journal/.test(l)).slice(-10));

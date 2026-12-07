@@ -10,6 +10,7 @@ A Windows desktop app for the [zot](https://zot.sh) coding agent. Zot Studio is 
 - **Dev server**: start and stop, pick a port, see which ports are taken and by whom, the address and a QR code for your phone.
 - **Preview**: the real page from the dev server at the widths of your devices, a list of problems per page and width, and the Preview Lab in its own window.
 - **Awareness**: every message carries a short `<studio-context>` block, so zot knows what changed outside the chat, what you see in the Preview, and what other chats did. A zot extension stops zot from overwriting a file someone changed after zot last read it.
+- **Task lists**: a list of jobs per project that zot works through one at a time. Write the tasks yourself or let zot plan them (see below).
 - **Costs and control**: pause and resume a running task, budget warnings, cost per chat and project.
 - **Settings**: sign-in to AI providers, models, skills, MCP servers, tools, rules (AGENTS.md), quality checks, Git safety, backup and restore.
 
@@ -78,6 +79,17 @@ Drafts, chats and settings are saved before Studio closes. Running from source (
    It checks that the version is higher than the newest release, builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
 
 Installed copies pick the release up within about 5 minutes.
+
+## Task lists
+
+The **Tasks** button next to Changes and Git opens the task list of the open project.
+
+- **Write tasks yourself**: Add task, a short title and what zot should do. Drag to change the order, click a task to edit it, remove it with the bin. Tasks that have not run yet can be changed while the list runs.
+- **Plan with AI**: describe the goal. zot reads the project (it cannot change anything in this step: only the read and file search tools are on) and proposes a list. Nothing runs yet: check the tasks, change or remove what you want, then press **Start**. You can watch the plan being made in its own chat.
+- **Separate chats or one chat**: with separate chats (the default) every task starts a fresh chat, nested under the plan's chat in the sidebar; it gets the goal, the titles of the tasks before it and of the ones after it. With one chat every task is a new message in the same chat, so zot remembers everything, but the chat grows and gets slower and more expensive. If you send your own message in that chat while the list runs, the next task waits until your message is answered.
+- **While it runs**: a line above the message box shows "Task 2 of 5" with Pause, Skip and Stop, in every chat of the project. Pause freezes zot and holds the list; Skip ends the current task and goes on; Stop ends it and holds the list.
+- **When a task fails** (zot stops with an error, or the project's automatic checks fail after it), the list stops and asks: Retry, or Skip and continue. It never goes on by itself.
+- The list is saved. When Studio is closed while a task runs, that task is marked as failed on the next start, and nothing starts by itself.
 
 ## Backups and a new computer
 

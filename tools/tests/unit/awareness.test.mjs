@@ -299,6 +299,27 @@ await test('bridge: awareness off gives no env', async () => {
   settings['context.awareness'] = true;
   eq(e, null);
 });
+await test('bridge: the plan run of a task list gets the bridge even with awareness off', async () => {
+  settings['context.awareness'] = false;
+  const e = await A.runEnv('rX', true);
+  const d = A.extensionDir(true);
+  settings['context.awareness'] = true;
+  ok(e && e.ZOT_STUDIO_URL && e.ZOT_STUDIO_RUN, 'forced env'); ok(d && fs.existsSync(path.join(d, 'extension.json')), 'forced extension dir');
+});
+await test('bridge: op plan reaches the task list of that run only', async () => {
+  const T = require(path.join(here, '..', '..', '..', 'electron', 'services', 'tasks.cjs'));
+  const planRun = run(P('alpha'), 'Plan run');
+  const tstate = { projects, chatMeta: {}, taskLists: { pa: { id: 'L', mode: 'separate', status: 'idle', plan: { status: 'running', runId: planRun.runId, prompt: 'x' }, tasks: [] } } };
+  T._setCtx({ state: () => tstate, saveState() {}, emit() {}, settings: { get: (k, fb) => fb }, log() {} });
+  const penv = await A.runEnv(planRun.runId);
+  const r = await post(penv.ZOT_STUDIO_URL, { token: penv.ZOT_STUDIO_TOKEN, run: penv.ZOT_STUDIO_RUN, op: 'plan', summary: 'Goal', tasks: [{ title: 'One', prompt: 'Do one' }] });
+  eq(r.code, 200); ok(r.body && r.body.ok, JSON.stringify(r.body));
+  eq(tstate.taskLists.pa.tasks.map(t => t.title), ['One']); eq(tstate.taskLists.pa.plan.status, 'ready');
+  // Another run (a normal chat) cannot fill the list.
+  const other = await A.runEnv(br.runId);
+  const r2 = await post(other.ZOT_STUDIO_URL, { token: other.ZOT_STUDIO_TOKEN, run: other.ZOT_STUDIO_RUN, op: 'plan', tasks: [{ title: 'Two', prompt: 'x' }] });
+  eq(r2.body && r2.body.ok, false); eq(tstate.taskLists.pa.tasks.length, 1);
+});
 
 A.dispose();
 console.log(`SUMMARY ${pass}/${total} passed`);

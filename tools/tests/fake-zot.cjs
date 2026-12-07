@@ -272,6 +272,25 @@ process.stdin.on('end', async () => {
   out({ type: 'user_message', content: [{ type: 'text', text: prompt }], time: now() });
   if (/\[garbage\]/.test(ask)) process.stdout.write('this is not json {{{\n\n{"type":"unknown_future_event","x":1}\n');
   if (/\[fail\]/.test(ask)) { process.stderr.write('error: 401 unauthorized: please login again\n'); out({ type: 'turn_end', stop: 'error', error: '401 unauthorized: please login again' }); out({ type: 'done' }); return process.exit(1); }
+  // [plan]: the plan run of a task list calls propose_tasks the way Studio's extension does (one POST to the bridge),
+  // with three tasks [plan-task 1..3]. Only when Studio started it as a plan run (ZOT_STUDIO_PLAN=1 and the bridge env).
+  if (/\[plan\]/.test(ask) && process.env.ZOT_STUDIO_PLAN === '1' && process.env.ZOT_STUDIO_URL) {
+    const tasks = [1, 2, 3].map(i => ({ title: `Plan task ${i}`, prompt: `Do part ${i} of the plan.` }));
+    out({ type: 'assistant_start' });
+    out({ type: 'assistant_message', content: [{ type: 'text', text: 'I looked at the project. Here is the plan.' }, { type: 'tool_call', id: 'pt1', name: 'propose_tasks', args: { summary: 'A plan made by the fake zot', tasks } }], time: now() });
+    const res = await new Promise(resolve => {
+      const body = JSON.stringify({ token: process.env.ZOT_STUDIO_TOKEN, run: process.env.ZOT_STUDIO_RUN, op: 'plan', summary: 'A plan made by the fake zot', tasks });
+      const req = require('http').request(process.env.ZOT_STUDIO_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, timeout: 8000 }, r => { let b = ''; r.setEncoding('utf8'); r.on('data', d => { b += d; }); r.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve(null); } }); });
+      req.on('error', () => resolve(null)); req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.end(body);
+    });
+    const text = (res && (res.text || res.error)) || 'Zot Studio could not be reached.';
+    out({ type: 'tool_result', id: 'pt1', is_error: !(res && res.ok), content: [{ type: 'text', text }] });
+    append({ type: 'message', message: { role: 'assistant', content: [{ text: 'Plan submitted: 3 tasks.' }], time: now() } });
+    out({ type: 'assistant_message', content: [{ type: 'text', text: 'Plan submitted: 3 tasks.' }], time: now() });
+    out({ type: 'turn_end', stop: 'end' }); out({ type: 'done' });
+    return process.stdout.write('', () => process.exit(0));
+  }
   out({ type: 'assistant_start' });
   out({ type: 'reasoning_delta', delta: 'Thinking about the request. ' });
   // [reason:N]: N long sentences of reasoning, streamed word by word (how a real model thinks out loud)

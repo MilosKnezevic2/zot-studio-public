@@ -999,6 +999,47 @@ await test('S04 a run in a project whose only site is in a subfolder still gets 
   ok(r2.start.ok && r2.text.includes('--json') && !/Website quality goals/.test(r2.text), 'no goals without a site: ' + r2.text.slice(0, 300));
 });
 
+await test('tasks: plan run is read-only, carries the plan env, run end is announced to listeners', async () => {
+  reset();
+  const aw = require(path.join(repo, 'electron', 'services', 'awareness.cjs'));
+  aw._setCtx(ctx);
+  const ends = [];
+  fixed.onRunEnd((i) => { ends.push(i); });
+  const root = mkdir(work, 'tq-plan');
+  // From the window (IPC) a second argument never arrives: a normal run keeps every tool.
+  const n = await runOnce(fixed, { prompt: '[args]', cwd: root, chatKey: 'k-tq0' }, 30000);
+  ok(n.start.ok && !/read,glob/.test(n.text), 'normal run has no tool limit: ' + n.text.slice(0, 200));
+  eq(n.exit.queue, false, 'normal run is not a queue run');
+  const a = await fixed.startRun({ prompt: '[args]', cwd: root, chatKey: 'k-tq1' }, { plan: true });
+  ok(a.ok, a.error);
+  const ex = await exitOf(a.runId, 30000);
+  const t = textOfRun(a.runId);
+  ok(/--tools[\s",]+read,glob/.test(t), 'plan run limited to read and glob: ' + t.slice(0, 300));
+  ok(/--ext/.test(t), 'plan run has the Studio extension');
+  eq(ex.queue, true, 'run:exit says queue');
+  ok(ends.some(e => e.runId === a.runId && e.code === 0), 'listener told about the end');
+  // The scripted zot posts its plan to the bridge only when Studio marked the run as a plan run.
+  const p = await fixed.startRun({ prompt: '[plan]', cwd: root, chatKey: 'k-tq2' }, { plan: true });
+  await exitOf(p.runId, 30000);
+  const res = events.filter(([c]) => c === 'run:events').flatMap(([, x]) => x.items).filter(i => i.runId === p.runId && i.event.type === 'tool_result');
+  ok(res.length === 1 && /not planning a task list|Unknown run/.test(res[0].event.text), 'plan reached the bridge: ' + JSON.stringify(res.map(r => r.event.text)));
+  aw.dispose();
+});
+
+await test('tasks: chatBusy is true only while a run works in that chat', async () => {
+  reset();
+  const root = mkdir(work, 'tq-busy');
+  eq(fixed.chatBusy('k-busy'), false, 'nothing runs yet');
+  eq(fixed.chatBusy(''), false); eq(fixed.chatBusy(null), false);
+  const a = await fixed.startRun({ prompt: '[slow]', cwd: root, chatKey: 'k-busy' });
+  ok(a.ok, a.error);
+  eq(fixed.chatBusy('k-busy'), true, 'busy while zot runs');
+  eq(fixed.chatBusy('k-other'), false, 'another chat is free');
+  await fixed.stopRun({ runId: a.runId, chatKey: 'k-busy' });
+  await exitOf(a.runId, 30000);
+  eq(fixed.chatBusy('k-busy'), false, 'free after the run ended');
+});
+
 if (orig) { try { orig.dispose(); } catch { /* closing */ } }
 console.log(`SUMMARY ${pass}/${total} passed, ${total - pass} failed${failed.length ? ': ' + failed.join('; ') : ''}`);
 try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { console.log('(temp folder not removed: ' + ROOT + ')'); }

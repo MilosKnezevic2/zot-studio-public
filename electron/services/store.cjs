@@ -779,6 +779,12 @@ async function removeMedia({ id, chatKey, projectId, file }) {
 }
 
 /* ==================================================================== runs */
+// True while a run (or a start being prepared) works in this chat: the task list waits instead of announcing a task there.
+function chatBusy(key) {
+  if (typeof key !== 'string' || !key) return false;
+  const sp = isSessionKey(key) ? normAny(path.resolve(key)) : null;
+  return [...runs.values(), ...starting.values()].some(r => r.chatKey === key || (sp && r.sessionPath && normAny(r.sessionPath) === sp));
+}
 function listRuns() {
   return [...runs.values()].map(r => ({ runId: r.runId, chatKey: r.chatKey, started: r.started, cwd: r.cwd, pid: r.pid, prompt: r.prompt, sessionPath: r.sessionPath, projectId: r.projectId, paused: !!r.paused, cost: r.cost || 0 }));
 }
@@ -801,7 +807,10 @@ const QUALITY_GOAL = (q, widths) => [
 // Starts that are still being prepared count too: two clicks in the same instant must never become two runs,
 // and seven chats started together must not all slip under the limit of six.
 const starting = new Map(); // token -> { chatKey, sessionPath }
-async function startRun(o) {
+// `internal` comes only from other services in the main process (task lists), never from the window:
+// { queue: true } marks a task list run, { plan: true } is the read-only plan run of a task list.
+async function startRun(o, internal) {
+  internal = internal && typeof internal === 'object' ? internal : {};
   o = o && typeof o === 'object' ? o : {};
   const prompt = (typeof o.prompt === 'string' ? o.prompt : '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
   const wanted = Array.isArray(o.attachments) ? o.attachments : [];
@@ -815,11 +824,11 @@ async function startRun(o) {
   if (active.length >= MAX_RUNS) return { ok: false, error: `${MAX_RUNS} tasks are already running. Wait for one to finish or stop one.`, limit: true };
   const token = {};
   starting.set(token, { chatKey, sessionPath });
-  try { return await startRunNow(o, prompt, wanted, chatKey, sessionPath, token); }
+  try { return await startRunNow(o, prompt, wanted, chatKey, sessionPath, token, internal); }
   catch (e) { return { ok: false, error: 'zot could not be started: ' + clip1(e && e.message) }; }
   finally { starting.delete(token); }
 }
-async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token) {
+async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token, internal = {}) {
   o = { ...o, sessionPath: sessionPathIn };
   let cwd = typeof o.cwd === 'string' && o.cwd ? o.cwd : os.homedir();
   if (!path.isAbsolute(cwd) || !(await isDir(cwd))) { checkMissing().catch(() => {}); return { ok: false, error: `The project folder was moved or deleted: ${cwd}. Put it back, or remove the project from Studio.`, folderMissing: true }; }
@@ -844,7 +853,9 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token) {
   if (codemode) args.push('--codemode');
   const maxSteps = Number.isInteger(ps.maxSteps) ? ps.maxSteps : ctx.settings.get('run.maxSteps', 0);
   if (Number.isInteger(maxSteps) && maxSteps > 0) args.push('--max-steps', String(Math.min(maxSteps, 100000)));
-  if (Array.isArray(blocked) && blocked.length) {
+  // The plan step of a task list only reads: no write, edit or shell. Studio's extension adds propose_tasks.
+  if (internal.plan) args.push('--tools', 'read,glob');
+  else if (Array.isArray(blocked) && blocked.length) {
     const cfg = await z.zotConfig(ctx.paths.zotHome).catch(() => ({}));
     const known = ['read', 'write', 'edit', 'glob', 'bash', ...(cfg && cfg.powershell_enabled ? ['powershell'] : [])];
     const allow = known.filter(t => !blocked.includes(t));
@@ -881,16 +892,17 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token) {
   // Studio's zot extension: refuses edits over files someone else changed meanwhile, and gives zot the `studio` tool.
   let awEnv = null;
   try {
-    const dir = awareness().extensionDir();
-    awEnv = dir ? await awareness().runEnv(runId) : null;
+    const dir = awareness().extensionDir(!!internal.plan);
+    awEnv = dir ? await awareness().runEnv(runId, !!internal.plan) : null;
     if (dir && awEnv) args.push('--ext', dir);
   } catch (e) { ctx.log('studio extension not added', e); awEnv = null; }
+  if (internal.plan && !awEnv) return { ok: false, error: 'Studio could not prepare the planning tool for zot. Try again, or write the tasks yourself.' };
   if (!usesFake()) { const zp = ctx.zotPath(); if (path.isAbsolute(String(zp || '')) && !(await exists(zp))) return { ok: false, error: 'zot was not found on this computer. Set it up first.', zotMissing: true }; }
   let proc;
   try {
-    proc = spawnZot(args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', ZOT_STUDIO: '1', ...(awEnv || {}) } });
+    proc = spawnZot(args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', ZOT_STUDIO: '1', ...(awEnv || {}), ...(internal.plan && awEnv ? { ZOT_STUDIO_PLAN: '1' } : {}) } });
   } catch (e) { return { ok: false, error: 'zot could not be started: ' + e.message, zotMissing: true }; }
-  const r = { runId, proc, chatKey, pid: proc.pid, started: Date.now(), cwd, sessionPath: o.sessionPath || null, alias, prompt: prompt.slice(0, 160), projectId: proj ? proj.id : null, parent: isSessionKey(o.parent) ? o.parent : null, stopped: false, paused: false, cost0: null, cost: 0 };
+  const r = { runId, proc, chatKey, pid: proc.pid, started: Date.now(), cwd, sessionPath: o.sessionPath || null, alias, prompt: prompt.slice(0, 160), projectId: proj ? proj.id : null, parent: isSessionKey(o.parent) ? o.parent : null, queue: !!(internal.queue || internal.plan), stopped: false, paused: false, cost0: null, cost: 0 };
   runs.set(runId, r);
   starting.delete(token);
   try { awareness().runStarted(r); } catch { /* awareness is optional */ }
@@ -935,8 +947,11 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token) {
     ctx.emit('run:exit', {
       runId, chatKey, code: spawnError ? -1 : code, stopped: r.stopped, sessionPath, alias, zotMissing: !!missing,
       error: missing ? 'zot was not found on this computer.' : spawnError ? `zot could not be started: ${spawnError.message}` : '',
-      stderr: code ? stderr.slice(-3000) : '', ms: Date.now() - r.started,
+      stderr: code ? stderr.slice(-3000) : '', ms: Date.now() - r.started, queue: r.queue,
     });
+    for (const fn of runEndListeners) {
+      try { Promise.resolve(fn({ runId, chatKey, code: spawnError ? -1 : code, stopped: r.stopped, sessionPath, stderr: code ? stderr.slice(-3000) : '', error: missing ? 'zot was not found on this computer.' : spawnError ? `zot could not be started: ${spawnError.message}` : '' })).catch(e => ctx.log('run end listener failed', e)); } catch (e) { ctx.log('run end listener failed', e); }
+    }
     ctx.emit('run:list', { runs: listRuns() });
     ctx.emit('chats:changed', {});
     if (r.cwd) ctx.emit('git:changed', { cwd: r.cwd });
@@ -957,6 +972,9 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token) {
   ctx.emit('run:list', { runs: listRuns() });
   return { ok: true, runId, alias };
 }
+// Other services (task lists) follow every run end: { runId, chatKey, code, stopped, sessionPath, error }.
+const runEndListeners = [];
+function onRunEnd(fn) { if (typeof fn === 'function' && !runEndListeners.includes(fn)) runEndListeners.push(fn); }
 async function stopRun({ runId, chatKey }) {
   const r = runId ? runs.get(runId) : [...runs.values()].find(x => x.chatKey === chatKey);
   if (!r) return { ok: true, already: true };
@@ -1132,7 +1150,7 @@ function register(handle, c) {
   handle('media:list', listMedia);
   handle('media:remove', removeMedia);
   handle('media:rekey', mediaRekey);
-  handle('run:start', startRun);
+  handle('run:start', (p) => startRun(p));
   handle('run:stop', stopRun);
   handle('run:pause', pauseRun);
   handle('run:list', () => ({ ok: true, runs: listRuns() }));
@@ -1159,6 +1177,6 @@ function dispose() { try { if (watcher) watcher.close(); } catch { /* closing */
 
 module.exports = {
   register, stopAll, dispose, createProject, updateProject, removeProject, listProjects, checkMissing, listChats, loadChat, setMeta, removeChat, forkChat, searchChats,
-  attach, listMedia, removeMedia, mediaRekey, startRun, stopRun, listRuns,
+  attach, listMedia, removeMedia, mediaRekey, startRun, stopRun, listRuns, chatBusy, onRunEnd,
   projectFor: (cwd) => projectFor(cwd), _setCtx: (c) => { ctx = c; }, norm, inside, cleanSub, guessApp, settleApp, projectSettingsPatch, pauseRun, watchBudget, safeName, folderNameProblem, cleanLabel, cutLabel, chatTitle, MAX_RUNS, MAX_ATTACH,
 };

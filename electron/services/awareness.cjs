@@ -625,8 +625,9 @@ function startBridge() {
 }
 // What the extension needs in the environment of one run. Empty when awareness is off or the bridge is down.
 // Called before zot starts (the run is recorded right after), so the token names the runId and is resolved per request.
-async function runEnv(runId) {
-  if (!ctx || setting('context.awareness', true) === false) return null;
+// `force`: the plan run of a task list needs the extension (propose_tasks) even when awareness is switched off.
+async function runEnv(runId, force) {
+  if (!ctx || (!force && setting('context.awareness', true) === false)) return null;
   const url = await withTimeout(startBridge(), 1500, '');
   if (!url) return null;
   const id = crypto.randomBytes(12).toString('hex');
@@ -655,6 +656,8 @@ async function bridgeOp(h, m) {
     return { ok: true, by, diff };
   }
   if (m.op === 'tool') return toolAnswer(h, String(m.topic || ''), String(m.target || '').slice(0, 200));
+  // The propose_tasks tool of a task list's plan run. tasks.cjs only accepts it from that list's own plan run.
+  if (m.op === 'plan') return require('./tasks.cjs').planReceived(h.runId, { summary: m.summary, tasks: m.tasks });
   return { ok: false, error: 'unknown request' };
 }
 
@@ -740,8 +743,8 @@ function nodeExe() {
   return nodeCache;
 }
 const needsNodeMode = () => !nodeExe();
-function extensionDir() {
-  if (!ctx || setting('context.awareness', true) === false) return '';
+function extensionDir(force) {
+  if (!ctx || (!force && setting('context.awareness', true) === false)) return '';
   try {
     const dir = path.join(ctx.paths.userData, 'zot-ext', 'zot-studio');
     let script = path.join(__dirname, '..', 'zot-ext', 'studio-ext.cjs');

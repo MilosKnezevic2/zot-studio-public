@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const files = ['git.test.mjs', 'devserver.test.mjs', 'zotcfg.test.mjs', 'store.test.mjs', 'updates.test.mjs', 'costs.test.mjs', 'checks.test.mjs', 'git-secrets.test.mjs', 'awareness.test.mjs', 'public-sync.test.mjs'].filter(f => fs.existsSync(path.join(here, f)));
+const files = ['git.test.mjs', 'devserver.test.mjs', 'zotcfg.test.mjs', 'store.test.mjs', 'updates.test.mjs', 'costs.test.mjs', 'checks.test.mjs', 'git-secrets.test.mjs', 'awareness.test.mjs', 'tasks.test.mjs', 'public-sync.test.mjs'].filter(f => fs.existsSync(path.join(here, f)));
 let bad = 0;
 for (const f of files) {
   const out = await new Promise(resolve => {

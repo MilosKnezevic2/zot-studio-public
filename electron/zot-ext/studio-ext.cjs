@@ -17,6 +17,7 @@ const readline = require('readline');
 const URL_ = process.env.ZOT_STUDIO_URL || '';
 const TOKEN = process.env.ZOT_STUDIO_TOKEN || '';
 const RUN = process.env.ZOT_STUDIO_RUN || '';
+const PLAN = process.env.ZOT_STUDIO_PLAN === '1'; // the read-only plan run of a task list
 const STARTED = Date.now();
 const SLACK = 1500; // file systems round times; a change within this of zot's own view is zot's own
 
@@ -93,6 +94,14 @@ async function studioTool(args) {
   return { text: String(r.text || r.error || 'Nothing found.'), error: !r.ok };
 }
 
+// The plan run hands its task list to Studio; the person reviews it there before anything runs.
+async function proposeTasks(args) {
+  const tasks = Array.isArray(args.tasks) ? args.tasks.slice(0, 60).map(t => ({ title: String((t && t.title) || '').slice(0, 400), prompt: String((t && t.prompt) || '').slice(0, 20000) })) : [];
+  const r = await ask('plan', { summary: String(args.summary || '').slice(0, 2000), tasks }, 10000);
+  if (!r) return { text: 'Zot Studio could not be reached, so the list was not delivered. Write the list as your answer instead.', error: true };
+  return { text: String(r.text || r.error || (r.ok ? 'Received.' : 'Not accepted.')), error: !r.ok };
+}
+
 function onEvent(ev) {
   if (ev.cwd) cwd = ev.cwd;
   if (ev.event === 'tool_call') {
@@ -133,6 +142,13 @@ rl.on('line', async (line) => {
         description: 'Ask Zot Studio (the app this task runs in) about everything around this task. topic: overview (fresh full situation: all projects, other chats, running servers, computer), diff (target: a file path or empty for the whole project: uncommitted changes), devlog (target: optional project name: recent dev server output and errors), chat (target: words from another chat\'s title: what that chat asked and answered), journal (what earlier chats did in this project), view (what the person currently sees in the Studio preview: page, width, layout problems, browser console errors), project (target: project name: its Git state and recent changes).',
         schema: { type: 'object', properties: { topic: { type: 'string', enum: ['overview', 'diff', 'devlog', 'chat', 'journal', 'view', 'project'] }, target: { type: 'string' } }, required: ['topic'] },
       });
+      if (PLAN) {
+        out({
+          type: 'register_tool', name: 'propose_tasks',
+          description: 'Submit the finished task list to Zot Studio. Call it exactly once, when your research is done. The person reviews and edits the list before anything runs. Each task: a short title and a prompt that a coding agent can act on alone (what to change, where, how to tell it is done).',
+          schema: { type: 'object', properties: { summary: { type: 'string', description: 'One or two sentences: the goal of the whole list.' }, tasks: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' } }, required: ['title', 'prompt'] } } }, required: ['summary', 'tasks'] },
+        });
+      }
       out({ type: 'subscribe', events: ['tool_call', 'tool_result'], intercept: ['tool_call'] });
       out({ type: 'ready' });
     } else if (m.type === 'event_intercept') {
@@ -142,7 +158,7 @@ rl.on('line', async (line) => {
     } else if (m.type === 'event') {
       onEvent(m);
     } else if (m.type === 'tool_call') {
-      const r = m.name === 'studio' ? await studioTool(m.args || {}) : { text: 'Unknown tool.', error: true };
+      const r = m.name === 'studio' ? await studioTool(m.args || {}) : m.name === 'propose_tasks' && PLAN ? await proposeTasks(m.args || {}) : { text: 'Unknown tool.', error: true };
       out({ type: 'tool_result', id: m.id, content: [{ type: 'text', text: r.text }], is_error: !!r.error });
     } else if (m.type === 'shutdown') {
       out({ type: 'shutdown_ack' });

@@ -790,7 +790,7 @@ ipcMain.handle('zs:invoke', async (e, channel, payload) => {
 
 const services = [];
 function loadServices() {
-  for (const name of ['store', 'git', 'github', 'devserver', 'sitecheck', 'seo', 'zotcfg', 'updates', 'costs', 'checks', 'awareness']) {
+  for (const name of ['store', 'git', 'github', 'devserver', 'sitecheck', 'seo', 'zotcfg', 'updates', 'costs', 'checks', 'awareness', 'tasks']) {
     try {
       const svc = require(path.join(__dirname, 'services', name + '.cjs'));
       svc.register(handle, ctx);

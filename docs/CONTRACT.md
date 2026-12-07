@@ -137,6 +137,36 @@ Electron's `net.request` (system proxy); `net.fetch` is not used because it canc
 ### projects: dev server detection (electron/services/store.cjs)
 - A project without a dev setup is looked at again after every run in it ends and when the project list loads, so a site that zot just created gets the dev server button by itself. `projects:update` `{ patch: { dev: null } }` switches it off for good (`devOff`); `{ patch: { redetect: true } }` looks again and switches it back on.
 
+### task lists (electron/services/tasks.cjs)
+One list per project, stored in studio-state.json under `taskLists[projectId]`:
+`{ id, projectId, mode: 'separate'|'single', status: 'idle'|'running'|'paused'|'failed'|'stopped'|'done'|'waiting', goal, planChatKey,
+chatKey (single mode), provider, model, reasoning, current, plan: { status: 'running'|'ready'|'failed', runId, chatKey, prompt, error, count } | null,
+tasks: [{ id, title, prompt, status: 'pending'|'running'|'done'|'failed'|'skipped', chatKey, sessionPath, runId, startedAt, endedAt, error, checks }] }`.
+Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ ok, list }` or `{ ok: false, error }`.
+- `tasks:get { projectId }`, `tasks:add { projectId, title, prompt, after? }`, `tasks:update { projectId, id, patch: { title?, prompt?, status?: 'pending' } }`,
+  `tasks:remove { projectId, id }`, `tasks:move { projectId, id, to }`, `tasks:clear { projectId, which: 'finished'|'all' }`,
+  `tasks:setMode { projectId, mode }`. The running task cannot be changed, moved or removed.
+- `tasks:start { projectId, provider, model, reasoning, mode? }` runs the pending tasks one at a time (failed tasks go back in line
+  first). `tasks:retry { projectId }` = start with the list's model. `tasks:pause { projectId, pause }` pauses the running zot
+  (`run:pause`) and holds the list (`warning` when zot could not be frozen). `tasks:skip { projectId, id? }` stops the running task
+  (or marks a pending or failed one) as skipped and goes on. `tasks:stop { projectId }` stops the running task (failed, "Stopped by you")
+  and the list.
+- `tasks:plan { projectId, prompt, provider, model, reasoning }` starts the read-only plan run: `store.startRun(o, { plan: true })` adds
+  `--tools read,glob`, always loads Studio's extension and sets `ZOT_STUDIO_PLAN=1`, so the extension registers `propose_tasks
+  { summary, tasks: [{ title, prompt }] }`. Its call reaches the bridge as op `plan`; only the list whose `plan.runId` is that run accepts
+  it (once). The tasks are added as pending and nothing runs until `tasks:start`.
+- A task is failed when zot exits with an error or is stopped, or when the project has automatic checks (`settings.checksAuto`) and they
+  fail. The list then stops (`failed`) and waits for the person. With all run places taken the list is `waiting` and starts with the next
+  run end (waiting lists get a freed place before a task's checks run). In one chat mode the list also waits while the person's own
+  run works in that chat (`store.chatBusy(key)`); it announces no task there. A failure while the list is `paused` also stops it. Stop or
+  Skip pressed while zot is still starting stops zot as soon as it runs. On start of Studio a task still `running` becomes failed and the
+  list `failed`; nothing starts.
+- Events: `tasks:changed { projectId, list }`; `tasks:run { projectId, taskId?, plan?, runId, chatKey, sessionPath, title, prompt, parent,
+  cwd, provider, model, reasoning, mode }` (the window shows that chat and follows its output). `run:exit` has `queue: true` for these runs
+  (the window then does not start its own automatic checks). `store.onRunEnd(fn)` gives services every run end
+  `{ runId, chatKey, code, stopped, sessionPath, stderr, error }`; `startRun(o, internal)` takes `internal` only from the main process
+  (`run:start` from the window never passes it).
+
 ### app (electron/main.cjs)
 - `app:info`, `app:pickFolder` `{ start?, title? }` -> `{ ok, path | null }`, `shell:openPath` `{ path }`, `shell:showItem` `{ path }`, `shell:openExternal` `{ url }`, `shell:openTerminal` `{ cwd }`, `shell:openEditor` `{ cwd?, file? }` (VS Code), `preview:lab` `{ ...params }` opens the Preview Lab window at `#lab?<params>`
 - `ai:commitMessage` `{ cwd }` -> `{ ok, message }` asks zot to write a commit message for the current changes (takes 5 to 30 s, costs tokens: call it only when the person clicks)

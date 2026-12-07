@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } 
 import { createPortal } from 'react-dom';
 import {
   FileDiff, Monitor, GitBranch, PanelLeft, Search, SquarePen, CircleCheck, Images, MonitorSmartphone, LoaderCircle, Square, Inbox, FolderPlus,
-  Terminal, Settings as SettingsIcon, KeyRound, TriangleAlert, Download, FolderOpen, RefreshCw, Moon, MessageSquare, Play, AppWindow, Pause,
+  Terminal, Settings as SettingsIcon, KeyRound, TriangleAlert, Download, FolderOpen, RefreshCw, Moon, MessageSquare, Play, AppWindow, Pause, ListTodo,
 } from 'lucide-react';
 import { I, Pop, MenuItem, Kbd, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe } from '../mockup/ui.jsx';
 import { applyTheme, savedThemeId, getTheme } from '../mockup/themes.js';
@@ -17,6 +17,7 @@ import NewProjectModal from './NewProject.jsx';
 import MediaLibrary from './Media.jsx';
 import SettingsModal from './Settings.jsx';
 import { useGit, StatusBar, ChangesPanel, GitPanel, BranchPicker } from './GitUI.jsx';
+import { useTasks, TasksPanel, TaskStrip, openCount } from './Tasks.jsx';
 import { useDev, DevPill, useSiteScan, PreviewPanel, ResponsiveBoard, DeviceManager, reportView, problemsOf } from './PreviewUI.jsx';
 
 function reducer(state, action) {
@@ -223,6 +224,7 @@ export default function App() {
       on('run:list', (p) => setRuns((p && p.runs) || [])),
       on('run:events', (p) => { if (p && p.items) dispatch({ type: 'chat/events', items: p.items }); }),
       on('run:exit', (p) => onExit.current(p)),
+      on('tasks:run', (p) => onTaskRun.current(p)),
     ];
     api('run:list', {}).then(r => { if (r.ok) setRuns(r.runs || []); });
     return () => { clearTimeout(t); offs.forEach(f => f()); };
@@ -288,6 +290,7 @@ export default function App() {
   useEffect(() => { if (project && chat && app) store.set('zs.app.' + project.id, app.sub); }, [project, chat, app]);
   const hasWeb = !!site;
   const git = useGit(project ? project.path : null);
+  const tasks = useTasks(project ? project.id : null);
   const dev = useDev(site);
   const devOn = !!(dev && dev.status && dev.status.running && dev.status.ready);
   const quality = { responsive: settings['quality.responsive'] !== false, seo: settings['quality.seo'] !== false, a11y: settings['quality.a11y'] !== false };
@@ -399,10 +402,29 @@ export default function App() {
     return true;
   }, [sel, draft, projects, info, send, toast]);
 
+  // A task list (or its plan) started a run: the window shows that chat at once and follows its output, as if the
+  // person had sent the message. In "One chat" mode an open chat just gets its run.
+  const onTaskRun = useRef(() => {});
+  onTaskRun.current = (p) => {
+    if (!p || typeof p.chatKey !== 'string' || typeof p.runId !== 'string') return;
+    const msg = { role: 'user', time: new Date().toISOString(), pending: true, attachments: [], blocks: [{ type: 'text', text: String(p.prompt || '') }] };
+    const run = { runId: p.runId, status: 'thinking', startedAt: Date.now() };
+    const have = stateRef.current.chats[p.chatKey];
+    if (have) {
+      // The person's own run in this chat stays as it is (the list waits for it in the main process).
+      if (have.run && have.run.runId && have.run.runId !== p.runId) return;
+      if (have.loaded) dispatch({ type: 'chat/patch', key: p.chatKey, patch: (x) => ({ messages: [...x.messages, msg], error: null, stopped: false, live: null, run }) });
+      return;
+    }
+    if (p.sessionPath) return; // a saved chat that is not open: it is read from disk when opened
+    dispatch({ type: 'chat/upsert', chat: makeChat({ key: p.chatKey, cwd: p.cwd || '', projectId: p.projectId || null, title: p.title || 'Task', parent: p.parent || null, provider: p.provider || '', model: p.model || '', reasoning: p.reasoning || '', loaded: true, fresh: true, cid: uid(), messages: [msg], run }) });
+  };
   const onExit = useRef(() => {});
   onExit.current = (p) => {
     if (!p) return;
     const before = stateRef.current.chats[p.chatKey];
+    // A task list start that was refused never belonged to the run this chat shows.
+    if (p.queue && before && before.run && before.run.runId && before.run.runId !== p.runId) return;
     dispatch({ type: 'chat/exit', payload: p });
     if (p.error) dispatch({ type: 'chat/patch', key: p.chatKey, patch: { error: p.error, zotMissing: !!p.zotMissing } });
     let key = p.chatKey;
@@ -422,7 +444,8 @@ export default function App() {
     if (before && before.projectId && before.projectId === pidRef.current && scanRef.current && scanRef.current.rescan) setTimeout(() => scanRef.current.rescan(), 1200);
     // After a finished task: the project's own checks and the AI tester, when the project (or Studio) asks for them.
     // Not after a stop or a failure, and not while more queued messages are waiting.
-    if (before && before.projectId && !p.stopped && p.code === 0 && !(before.queue || []).length) {
+    // Task list runs: the list runs the project's checks itself, after each task.
+    if (before && before.projectId && !p.stopped && p.code === 0 && !p.queue && !(before.queue || []).length) {
       const proj = projectsRef.current.find(x => x.id === before.projectId);
       const ps = (proj && proj.settings) || {};
       setTimeout(() => {
@@ -557,6 +580,8 @@ export default function App() {
   const relFile = (f) => { if (!project || !f) return f; const a = String(f).replace(/\\/g, '/'), b = project.path.replace(/\\/g, '/'); return a.toLowerCase().startsWith(b.toLowerCase() + '/') ? a.slice(b.length + 1) : a; };
 
   const composer = (draftMode) => (
+    <>
+    {project && <TaskStrip list={tasks} toast={toast} onOpen={() => { setView('chat'); setPanel('tasks'); }} />}
     <Composer key={chat ? chat.cid || chat.key : 'draft'} draftKey={chat ? (chat.sessionPath || chat.key) : 'new-' + (draft.projectId || 'none') + (draft.parent ? '-sub' : '')} running={running}
       paused={!!(chat && chat.run && chat.run.paused)} onPause={running ? pause : null}
       queued={chat ? chat.queue || [] : []} onUnqueue={(i) => chat && dispatch({ type: 'chat/patch', key: chat.key, patch: (x) => ({ queue: x.queue.filter((_, j) => j !== i) }) })}
@@ -564,6 +589,7 @@ export default function App() {
       provider={sel.provider} model={sel.model} effort={sel.reasoning} models={models || []} usage={chat ? chat.lastUsage : null} seed={seed}
       projectId={pid} chatKey={chat ? chat.key : null} disabled={!!(info && !info.zotFound)}
       placeholder={draftMode ? (project ? 'Describe the task, paste a ticket, drop a screenshot…' : 'Ask anything. This chat runs without a project folder.') : undefined} />
+    </>
   );
 
   if (!info) return <div className="app-boot"><I i={LoaderCircle} s={22} className="spin" /></div>;
@@ -600,6 +626,7 @@ export default function App() {
                 {hasWeb && <button className={panel === 'preview' && view === 'chat' ? 'on' : ''} onClick={() => { setView('chat'); setPanel(p => (p === 'preview' ? null : 'preview')); }} title="Live preview"><I i={Monitor} s={14} /> Preview</button>}
                 {hasWeb && <button className={view === 'board' ? 'on' : ''} onClick={() => setView(v => (v === 'board' ? 'chat' : 'board'))} title="All device sizes side by side"><I i={MonitorSmartphone} s={14} /> Devices</button>}
                 <button className={panel === 'git' && view === 'chat' ? 'on' : ''} onClick={() => { setView('chat'); setPanel(p => (p === 'git' ? null : 'git')); }} title="Git and GitHub"><I i={GitBranch} s={14} /> Git</button>
+                <button className={panel === 'tasks' && view === 'chat' ? 'on' : ''} onClick={() => { setView('chat'); setPanel(p => (p === 'tasks' ? null : 'tasks')); }} title="Task list: jobs for zot that run one after another" data-testid="tasks-button"><I i={ListTodo} s={14} /> Tasks{openCount(tasks) > 0 && <span className="cnt">{openCount(tasks)}</span>}</button>
               </div>
             )}
           </div>
@@ -685,6 +712,7 @@ export default function App() {
                       <Probe id="panel" />
                       {panel === 'changes' && <ChangesPanel project={project} git={git} file={panelFile} setFile={setPanelFile} toast={toast} onClose={() => setPanel(null)} />}
                       {panel === 'preview' && hasWeb && <PreviewPanel key={site.id} project={site} dev={dev} scan={scan} devices={myDevices} onManageDevices={() => setDevMgr(true)} toast={toast} onClose={() => setPanel(null)} onOpenLab={openLab} onOpenBoard={() => setView('board')} onAskZot={askZot} />}
+                      {panel === 'tasks' && <TasksPanel project={project} list={tasks} sel={sel} toast={toast} onOpenChat={(k) => { openChat(k).then(okk => { if (!okk && !stateRef.current.chats[k]) toast('That chat is not saved yet'); }); }} onClose={() => setPanel(null)} />}
                       {panel === 'git' && <GitPanel project={project} git={git} toast={toast} onClose={() => setPanel(null)} onSetupRepo={() => setNewProject({ attach: project })} />}
                     </ErrorBoundary>
                   </div>
