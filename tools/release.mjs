@@ -2,10 +2,14 @@
 // within about 5 minutes, downloads it and installs it by itself when it is idle (see electron/services/updates.cjs).
 // Usage: node tools/release.mjs [--notes "what changed"] [--skip-build] [--dry-run]
 // Before: raise "version" in package.json and commit. Studio only installs a HIGHER version than it has.
+// Order: the public source copy is checked first (tools/public-sync.mjs, denylist, secrets), then the installer is
+// built, then the public repository gets this HEAD minus internal files, and the release tag points at that commit.
+// --dry-run builds and checks everything but pushes and uploads nothing.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { syncPublic, readDenylist } from './public-sync.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = 'MilosKnezevic2/zot-studio-public';
@@ -27,8 +31,27 @@ if (dirty && !flag('--dry-run')) die('there are uncommitted changes. Commit firs
 // The newest published release must be lower than this one.
 const latest = sh('gh', ['release', 'view', '--repo', REPO, '--json', 'tagName', '--jq', '.tagName']);
 const prev = latest.status === 0 ? latest.stdout.trim().replace(/^v/, '') : '';
-if (prev && cmp(version, prev) <= 0) die(`package.json says ${version}, but ${prev} is already published. Raise "version" first.`);
+if (prev && cmp(version, prev) <= 0) {
+  const why = `package.json says ${version}, but ${prev} is already published. Raise "version" first.`;
+  if (!flag('--dry-run')) die(why);
+  console.log('release: (dry run) ' + why);
+}
 console.log(`release: ${prev ? prev + ' -> ' : ''}${version} on ${REPO}`);
+
+// The public copy is checked before the long build, so a forbidden line stops the release in seconds.
+const denyFile = path.join(root, 'tools', 'public-denylist.txt');
+if (!fs.existsSync(denyFile)) die('tools\\public-denylist.txt is missing. It lists what must never be published.');
+const denylist = readDenylist(denyFile);
+const me = sh('gh', ['api', 'user', '--jq', '(.id|tostring) + " " + .login']);
+const [ghId, ghLogin] = me.stdout.trim().split(' ');
+if (me.status !== 0 || !ghId || !ghLogin) die('gh api user failed. Run gh auth login.');
+const author = { name: sh('git', ['config', 'user.name']).stdout.trim() || ghLogin, email: `${ghId}+${ghLogin}@users.noreply.github.com` };
+const remote = `https://github.com/${REPO}.git`;
+const message = `Version ${version}\n\n${notes}`;
+const report = (r) => { console.error('release: the public copy contains lines that must not be published:'); for (const h of r.hits.slice(0, 40)) console.error('  ' + h); die(`${r.hits.length} line(s). Fix them (or tools\\public-denylist.txt if a line is fine) and commit.`); };
+const pre = syncPublic({ src: root, remote, message, author, denylist, push: false });
+if (!pre.ok) report(pre);
+console.log(`release: public copy checked, ${pre.files.length} file(s) differ from the public repository.`);
 
 if (!flag('--skip-build')) {
   console.log('release: building the installer (npm run dist)...');
@@ -43,8 +66,16 @@ const exe = ((/^path:\s*(.+)$/m.exec(text) || [])[1] || '').trim().replace(/^['"
 if (ymlVersion !== version) die(`release\\latest.yml is for ${ymlVersion}, not ${version}. Build again.`);
 if (!exe || !fs.existsSync(path.join(root, 'release', exe))) die(`release\\${exe || '<installer>'} is missing. Build again.`);
 
-if (flag('--dry-run')) { console.log(`release: dry run, would upload release\\${exe} and release\\latest.yml as ${tag}.`); process.exit(0); }
+if (flag('--dry-run')) {
+  for (const l of pre.files.slice(0, 30)) console.log('  ' + l);
+  console.log(`release: dry run, would push the public copy and upload release\\${exe} and release\\latest.yml as ${tag}.`);
+  process.exit(0);
+}
+const pub = syncPublic({ src: root, remote, message, author, denylist, push: true });
+if (!pub.ok) report(pub);
+if (!pub.sha) die('the public repository has no commit to tag.');
+console.log(`release: public source ${pub.changed ? 'updated to' : 'already at'} ${pub.sha.slice(0, 7)}.`);
 // The installer first and latest.yml in the same release: Studio reads latest.yml only from a finished release.
-const r = sh('gh', ['release', 'create', tag, path.join('release', exe), path.join('release', 'latest.yml'), '--repo', REPO, '--title', `Zot Studio ${version}`, '--notes', notes, '--latest'], { stdio: 'inherit' });
+const r = sh('gh', ['release', 'create', tag, path.join('release', exe), path.join('release', 'latest.yml'), '--repo', REPO, '--title', `Zot Studio ${version}`, '--notes', notes, '--target', pub.sha, '--latest'], { stdio: 'inherit' });
 if (r.status !== 0) die('gh release create failed. Nothing was published if the tag does not exist; check https://github.com/' + REPO + '/releases.');
 console.log(`release: published ${tag}. Installed copies pick it up within about 5 minutes.`);

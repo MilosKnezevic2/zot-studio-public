@@ -75,7 +75,7 @@ Drafts, chats and settings are saved before Studio closes. Running from source (
    tools\release.bat --notes "What changed"
    ```
 
-   It checks that the version is higher than the newest release, builds the installer (`npm run dist`) and uploads it with `latest.yml` as release `v<version>` with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). `--dry-run` checks and builds without uploading.
+   It checks that the version is higher than the newest release, builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
 
 Installed copies pick the release up within about 5 minutes.
 

@@ -962,7 +962,7 @@ await test('S03 dev settings of a site in a subfolder are kept apart from the pr
 await test('S05 a generated site (tools in the folder, the pages in site/) is found; a later run moves a hand-picked chat', async () => {
   reset();
   const root = siteFolder('s05');
-  // As a real chat built it: package.json with only build tools, the built pages in saelipark/site/index.html.
+  // As a real chat built it: package.json with only build tools, the built pages in <app>/site/index.html.
   mkdir(root, 'gen', 'site');
   fs.writeFileSync(path.join(root, 'gen', 'package.json'), JSON.stringify({ name: 'gen', dependencies: { sharp: '1' } }));
   fs.writeFileSync(path.join(root, 'gen', 'site', 'index.html'), '<h1>gen</h1>');
