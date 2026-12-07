@@ -1,5 +1,5 @@
 // Zot Studio main process: window, safe IPC bridge, service loading, crash containment.
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, session, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, session, Notification, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -614,6 +614,16 @@ const ctx = {
   saveState,
   mainWindow: () => win,
   appVersion: () => app.getVersion(),
+  packaged: app.isPackaged,
+  // For updates: what Studio is doing right now, and how long nobody used the computer (seconds).
+  async busy() {
+    const svc = (n) => (services.find(s => s.name === n) || {}).svc;
+    const runs = svc('store') ? svc('store').listRuns().length : 0;
+    let servers = 0;
+    try { const l = svc('devserver') ? await svc('devserver').list() : null; servers = l && l.ok ? l.servers.filter(x => x.running).length : 0; } catch { servers = 0; }
+    return { runs, servers };
+  },
+  idleSeconds: () => powerMonitor.getSystemIdleTime(),
   // A normal quit: before-quit stops runs and dev servers first.
   quit: () => { if (!TESTING) app.quit(); },
   // Only folders are opened: a file path from the page (an .exe, a .bat, a shortcut) is never started.
@@ -1124,6 +1134,8 @@ async function quitCleanly(code) {
   flushStateSync();
   try { writeDraftsSync(); } catch (e) { log('final drafts save failed', e); }
   try { clearTimeout(childFileWrite); fs.unlinkSync(childFile()); } catch { /* nothing recorded */ }
+  // Last of all: a downloaded update installs now that everything is saved and stopped.
+  try { const u = services.find(s => s.name === 'updates'); if (u) u.svc.atExit(); } catch (e) { log('update at exit failed', e); }
   app.exit(code || 0);
 }
 

@@ -94,25 +94,34 @@
   const out = [];
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await T.sleep(300);
-  // A newer release in the update folder (prepared by a12-rescue.env.bat in the throwaway folder).
-  // a12-rescue.env.bat put a newer test release next to the project folder: <work>\..\upd-a12
-  const work = (await window.zot.invoke('app:pickFolder', {})).path;
-  const upd = work.replace(/[\\/][^\\/]+$/, '') + '\\upd-a12';
-  await window.zot.invoke('cfg:studioSet', { patch: { 'update.folder': upd } });
+  // A newer release (9.9.0) on a local stand-in for GitHub Releases, started by a12-rescue.env.bat. Like GitHub it
+  // answers with a redirect, so this also runs Electron's net.fetch through the updater's own redirect handling.
   const probe = await window.zot.invoke('update:check', {});
-  out.push(T.ok('the update folder offers the newer test release', probe.ok && probe.available && probe.latest === '9.9.0', JSON.stringify(probe).slice(0, 200)));
-  const banner = await T.until(() => T.q('[data-notice=update]'), 5000);
-  out.push(T.ok('the window shows the update banner', !!banner && /9\.9\.0/.test(banner.textContent), banner ? banner.textContent : ''));
-  const inst = banner && T.qa('.btn', banner).find(b => /Install now/.test(b.textContent));
-  if (inst) inst.click();
+  out.push(T.ok('the newest release is found and offered', probe.ok && probe.available && probe.latest === '9.9.0' && probe.source === 'test', JSON.stringify(probe).slice(0, 220)));
+  const banner = await T.until(() => T.q('[data-notice=update]'), 15000);
+  out.push(T.ok('after the download passed its check, the window shows the banner', !!banner && /9.9.0 is downloaded/.test(banner.textContent), banner ? banner.textContent : ''));
+  const last = await window.zot.invoke('update:last', {});
+  out.push(T.ok('update:last says it is ready', last.ok && last.enabled && last.last && last.last.ready && last.last.readyVersion === '9.9.0', JSON.stringify(last).slice(0, 220)));
+  const restart = banner && T.qa('.btn', banner).find(b => /Restart now/.test(b.textContent));
+  if (restart) restart.click();
   await T.sleep(1500);
-  out.push(T.ok('Install checks the installer (in tests it is not started, so Studio stays open)', !!inst && !!T.q('[data-notice=update]'), ''));
+  out.push(T.ok('Restart now checks the installer (in tests it is not started, so Studio stays open)', !!restart && !!T.q('[data-notice=update]'), ''));
   const r = await window.zot.invoke('update:install', {});
-  out.push(T.ok('the installer passed the SHA-512 check', r.ok && r.testing && r.version === '9.9.0', JSON.stringify(r).slice(0, 160)));
+  out.push(T.ok('the installer passed the SHA-512 check again and would run silently and restart', r.ok && r.testing && r.version === '9.9.0' && r.args.join(' ') === '/S --force-run', JSON.stringify(r).slice(0, 200)));
   const later = T.qa('[data-notice=update] .btn').find(b => /Later/.test(b.textContent));
   if (later) later.click();
   await T.sleep(300);
   out.push(T.ok('"Later" hides the banner', !T.q('[data-notice=update]'), ''));
+  // Settings, About: the same state, and Restart now.
+  T.click('.side-foot .ibtn[title=Settings]');
+  await T.until(() => T.q('.zs-win'), 6000);
+  const nav = T.qa('.zs-nav-i').find(x => x.textContent.trim() === 'About');
+  if (nav) nav.click();
+  const urow = await T.until(() => T.qa('.zs-win .zs-row').find(r => ((r.querySelector('.zs-row-l') || {}).textContent || '').trim() === 'Automatic updates'), 6000);
+  const utext = urow ? urow.textContent : '';
+  out.push(T.ok('Settings, About shows the downloaded version and Restart now', /Version 9\.9\.0 is downloaded/.test(utext) && /Restart now/.test(utext) && /Check now/.test(utext) && !/folder/i.test(utext), utext.slice(0, 200)));
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await T.sleep(400);
   out.push(T.health('updates'));
   return out.join('\n');
 })()

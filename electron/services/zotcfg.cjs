@@ -1302,7 +1302,6 @@ const STUDIO = {
   'tools.blocked': [[], v => Array.isArray(v) && v.length <= 50 && v.every(x => typeof x === 'string' && TOOL_NAME.test(x))],
   'run.noMcp': [false, isBool], 'dev.autoStart': [false, isBool], 'dev.lan': [true, isBool],
   'notify.finished': [true, isBool], 'notify.failed': [true, isBool], 'notify.onlyWhenUnfocused': [true, isBool],
-  'update.folder': ['', v => typeof v === 'string' && v.length <= 500 && !/[\u0000-\u001f]/.test(v)],
   'budget.task': [0, v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100000],
   'run.codemode': [false, isBool], 'run.maxSteps': [0, v => Number.isInteger(v) && v >= 0 && v <= 100000],
   'review.auto': [false, isBool], 'git.secretGuard': [true, isBool], 'context.awareness': [true, isBool], 'context.alerts': [true, isBool],

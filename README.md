@@ -27,9 +27,11 @@ Chats are plain zot sessions in `%LOCALAPPDATA%\zot\sessions`, so you can also c
 
 ### With the installer
 
-1. Build the installer (see [Build the installer](#build-the-installer)) or get `Zot-Studio-Setup-<version>.exe` from whoever shares it with you.
+1. Download `Zot-Studio-Setup-<version>.exe` from the [latest release](https://github.com/MilosKnezevic2/zot-studio-public/releases/latest), or build it yourself (see [Build the installer](#build-the-installer)).
 2. Run it. You can choose the install folder; no admin rights are needed.
 3. Start Zot Studio, open Settings and sign in to your AI provider.
+
+From then on Studio updates itself (see [Automatic updates](#automatic-updates)).
 
 The installer is not code-signed, so Windows SmartScreen asks for confirmation on the first start (More info, Run anyway).
 
@@ -52,15 +54,30 @@ npm run dist
 
 or `tools\dist.bat` (log in `tools\dist.log`). The result is `release\Zot-Studio-Setup-<version>.exe`.
 
-## Updates through a shared folder
+## Automatic updates
 
-New versions go through one folder that everyone can see (a network share, Syncthing, OneDrive). No accounts, tokens or internet needed.
+Every installed Studio checks the [latest GitHub release](https://github.com/MilosKnezevic2/zot-studio-public/releases/latest) 20 seconds after it starts and then every 5 minutes. A newer version is downloaded in the background and checked against the SHA-512 in its `latest.yml`; a file that does not match is deleted and never runs.
 
-1. On your machine: raise `version` in `package.json` (for example 1.0.0 to 1.1.0), then run `tools\dist.bat`.
-2. Run `tools\publish.bat \\server\share\ZotStudio` (or any shared folder). It copies the installer and `latest.yml`, the installer first.
-3. Once on every other machine: Settings, About, Updates, Choose, and pick that folder.
+A checked update installs silently:
 
-Studio checks the folder on start and every 6 hours. When it finds a newer version it shows an "Install now" bar. Before running the installer it copies it to `%TEMP%` and checks its SHA-512 against `latest.yml`; if they do not match, nothing runs. Running tasks and dev servers are stopped before Studio closes for the install.
+- by itself, when no task and no dev server is running and nobody has used the computer for 3 minutes. Studio starts again afterwards;
+- right away, with **Restart now** in the bar at the top or in Settings, About. Studio starts again afterwards;
+- when you close Studio. It stays closed; the next start is the new version.
+
+Drafts, chats and settings are saved before Studio closes. Running from source (`npm start`) never updates itself.
+
+### Publish a new version
+
+1. Raise `version` in `package.json` (for example 1.0.0 to 1.1.0) and commit.
+2. Run:
+
+   ```powershell
+   tools\release.bat --notes "What changed"
+   ```
+
+   It checks that the version is higher than the newest release, builds the installer (`npm run dist`) and uploads it with `latest.yml` as release `v<version>` with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). `--dry-run` checks and builds without uploading.
+
+Installed copies pick the release up within about 5 minutes.
 
 ## Keyboard shortcuts
 

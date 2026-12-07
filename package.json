@@ -1,7 +1,7 @@
 {
   "name": "zot-studio",
   "productName": "Zot Studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Desktop app for the zot coding agent: chats, projects, Git and GitHub, dev server, live preview and responsive checks.",
   "author": "Milos Knezevic",
   "main": "electron/main.cjs",
@@ -36,7 +36,10 @@
     "appId": "com.milosknezevic.zotstudio",
     "productName": "Zot Studio",
     "copyright": "Copyright (c) 2026 Milos Knezevic",
-    "directories": { "output": "release", "buildResources": "build" },
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
     "files": [
       "electron/**/*",
       "dist/**/*",
@@ -47,10 +50,20 @@
       "!**/*.map"
     ],
     "asar": true,
-    "asarUnpack": ["electron/pause.ps1", "electron/zot-ext/**"],
+    "asarUnpack": [
+      "electron/pause.ps1",
+      "electron/zot-ext/**"
+    ],
     "npmRebuild": false,
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "Zot-Studio-Setup-${version}.${ext}"
     },

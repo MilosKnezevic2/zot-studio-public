@@ -37,7 +37,7 @@ const SECTIONS = [
   { id: 'data', group: 'This computer', title: 'Data & backup', desc: 'Where chats live and how to copy them.', kw: 'chats sessions stored path size back up now backups open folder' },
   { id: 'activity', group: 'This computer', title: 'Activity log', desc: 'Sensitive actions Studio performed on this computer.', kw: 'audit log who action time push merge sign-in sign-out copy' },
   { id: 'keys', group: 'This computer', title: 'Keyboard shortcuts', desc: 'The keys that drive Studio.', kw: 'shortcut ctrl k ctrl n ctrl b esc enter shift' },
-  { id: 'about', group: 'This computer', title: 'About', desc: 'Versions, updates and diagnostics.', kw: 'version update install new version shared folder zot cli path location copy system info logs folder' },
+  { id: 'about', group: 'This computer', title: 'About', desc: 'Versions, updates and diagnostics.', kw: 'version update install new version automatic github release zot cli path location copy system info logs folder' },
 ];
 const GROUPS = ['Account', 'Agent', 'Workspace', 'This computer'];
 const SECTION_ICONS = {
@@ -2059,43 +2059,36 @@ function KeysSection() {
 }
 
 /* ================================================================== 15. about */
-// New versions come from a shared folder the team can reach (network share, Syncthing, OneDrive). tools\publish.bat
-// puts the installer and latest.yml there; Studio checks the installer against latest.yml before it starts it.
+// New versions come from GitHub Releases (tools/release.bat publishes them). Studio checks every few minutes,
+// downloads and checks a newer installer, and installs it by itself when it is idle or closed.
 function UpdatesGroup() {
   const { say } = useS();
-  const stu = useStudio();
   const [res, setRes] = useState(null);
+  const [info, setInfo] = useState(null);
   const [pend, run] = usePending();
-  const folder = stu.v ? String(stu.v['update.folder'] || '') : '';
+  const load = () => api('update:last').then(r => { if (r && r.ok) { setInfo(r); if (r.last) setRes(r.last); } });
+  useEffect(() => { load(); const offs = [on('update:ready', load), on('update:available', load)]; return () => offs.forEach(f => f()); }, []);
   const check = () => run('check', async () => { const r = await api('update:check'); setRes(r); });
-  useEffect(() => { api('update:last').then(r => { if (r && r.last) setRes(r.last); }); }, []);
-  const pick = () => run('pick', async () => {
-    const r = await api('app:pickFolder', { start: folder || undefined, title: 'Choose the folder new versions of Zot Studio are put in' });
-    if (!r || !r.path) return;
-    await stu.save({ 'update.folder': r.path });
-    setRes(await api('update:check'));
-  });
-  const clear = () => run('clear', async () => { await stu.save({ 'update.folder': '' }); setRes(null); });
   const install = () => run('install', async () => {
     const r = await api('update:install');
-    if (r && r.ok) say(r.started ? `Installing Zot Studio ${r.version}. Studio closes now.` : `Zot Studio ${r.version} passed the check.`);
+    if (r && r.ok) say(r.started ? `Installing Zot Studio ${r.version}. Studio restarts in a moment.` : `Zot Studio ${r.version} passed the check.`);
     else say((r && r.error) || 'The update could not be installed.');
   });
-  const status = !folder ? 'No update folder is set. Ask whoever builds Studio where new versions are shared.'
+  const off = info && info.enabled === false;
+  const status = off ? 'Updates are off when Studio runs from source. The installed app updates itself.'
     : !res ? 'Not checked yet.'
       : !res.ok ? res.error
-        : res.available ? `Version ${res.latest} is ready to install. You have ${res.current}.`
-          : `You have the newest version (${res.current}).`;
+        : res.ready ? `Version ${res.readyVersion} is downloaded. It installs by itself when nothing is running and the computer is idle, or when you close Studio.`
+          : res.available && res.downloading ? `Downloading version ${res.latest}…`
+            : res.available && res.downloadError ? res.downloadError
+              : res.available ? `Version ${res.latest} is available. You have ${res.current}.`
+                : `You have the newest version (${res.current}).`;
   return (
     <Group title="Updates">
       <div className="zs-card">
-        <Row icon={FolderOpen} label="Update folder" sub={folder ? <span className="zs-mono">{folder}</span> : 'A shared folder that holds new versions. Nothing is downloaded from the internet.'} find="update folder new version shared network">
-          <Busy on={!!pend.pick} className="btn sm" icon={FolderOpen} onClick={pick}>{folder ? 'Change' : 'Choose'}</Busy>
-          {folder && <button type="button" className="btn sm ghost" onClick={clear} disabled={!!pend.clear}>Remove</button>}
-        </Row>
-        <Row icon={RefreshCw} label="New versions" sub={status} find="update check install version">
-          {folder && <Busy on={!!pend.check} className="btn sm" onClick={check}>Check now</Busy>}
-          {res && res.ok && res.available && <Busy on={!!pend.install} className="btn sm primary" onClick={install}>Install {res.latest}</Busy>}
+        <Row icon={RefreshCw} label="Automatic updates" sub={status} find="update check install version automatic github release">
+          {!off && <Busy on={!!pend.check} className="btn sm" onClick={check}>Check now</Busy>}
+          {res && res.ok && res.ready && <Busy on={!!pend.install} className="btn sm primary" onClick={install}>Restart now</Busy>}
         </Row>
       </div>
     </Group>

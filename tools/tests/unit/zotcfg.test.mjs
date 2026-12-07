@@ -800,13 +800,13 @@ await test('studio settings: defaults, validation, unknown keys rejected', async
   eq(g, { ok: true, settings: {
     'quality.responsive': true, 'quality.seo': true, 'quality.a11y': true, 'quality.blockCommitOnFail': false, 'git.confirmPushDefault': true, 'git.confirmMerge': true,
     'git.protectedBranches': ['main', 'master'], 'git.branchPattern': '', 'tools.blocked': [], 'run.noMcp': false, 'dev.autoStart': false, 'dev.lan': true,
-    'notify.finished': true, 'notify.failed': true, 'notify.onlyWhenUnfocused': true, 'update.folder': '', 'budget.task': 0, 'run.codemode': false, 'run.maxSteps': 0, 'review.auto': false, 'git.secretGuard': true, 'context.awareness': true, 'context.alerts': true, 'prompts': [], 'data.crashRecovery': true, 'data.autoBackupDays': 7 } }, 'defaults');
+    'notify.finished': true, 'notify.failed': true, 'notify.onlyWhenUnfocused': true, 'budget.task': 0, 'run.codemode': false, 'run.maxSteps': 0, 'review.auto': false, 'git.secretGuard': true, 'context.awareness': true, 'context.alerts': true, 'prompts': [], 'data.crashRecovery': true, 'data.autoBackupDays': 7 } }, 'defaults');
   const bad = [
     { 'quality.seo': 'yes' }, { 'git.protectedBranches': 'main' }, { 'git.protectedBranches': ['ok', 5] }, { 'git.protectedBranches': ['has space'] }, { 'git.branchPattern': 7 }, { 'git.branchPattern': 'a b' },
     { 'tools.blocked': ['Bad Tool'] }, { 'tools.blocked': 'bash' }, { 'run.noMcp': 1 }, { 'data.autoBackupDays': -1 }, { 'data.autoBackupDays': 1.5 }, { 'data.autoBackupDays': '7' }, { 'data.autoBackupDays': 9999 },
     { 'unknown.key': true }, { zotPath: 'evil.exe' }, { 'quality.seo': false, nope: 1 }, {}, null,
     { 'budget.task': -1 }, { 'run.maxSteps': 2.5 }, { 'prompts': [{ name: '', text: 'x' }] }, { 'prompts': 'x' }, { 'git.secretGuard': 'no' }, { 'context.awareness': 'yes' },
-    { 'update.folder': 5 }, { 'update.folder': 'C:\\x\nC:\\y' }, { 'update.folder': 'x'.repeat(501) },
+    { 'update.folder': 'C:\\x' }, // the shared update folder was replaced by GitHub Releases: the old key is unknown now
   ];
   for (const p of bad) eq((await call('studioSet', { patch: p }, s.o)).ok, false, `rejects ${JSON.stringify(p)}`);
   eq(s.store.size, 0, 'rejected patches store nothing, including the valid half of a mixed patch');

@@ -191,12 +191,13 @@ export default function App() {
     const off = on('app:notice', load);
     return () => { alive = false; off(); };
   }, []);
-  // A newer Studio in the shared update folder: one quiet line until it is installed or put away for this session.
+  // A newer Studio was downloaded from GitHub and checked: one quiet line until it installs (by itself when Studio
+  // is idle, or on close) or is put away for this session.
   const [update, setUpdate] = useState(null);
   useEffect(() => {
-    const take = (r) => { if (r && r.ok && r.available && r.latest) setUpdate(u => (u && u.hidden === r.latest ? u : { version: r.latest })); };
-    api('update:last').then(r => take(r && r.last));
-    return on('update:available', (p) => take(p && p.version ? { ok: true, available: true, latest: p.version } : null));
+    const take = (v) => { if (v) setUpdate(u => (u && u.hidden === v ? u : { version: v })); };
+    api('update:last').then(r => take(r && r.last && r.last.ready && r.last.readyVersion));
+    return on('update:ready', (p) => take(p && p.version));
   }, []);
   // Project checks and the AI tester, per chat: { [chatKey]: { checks: {...}, review: {...} } }.
   const [after, setAfter] = useState({});
@@ -607,13 +608,13 @@ export default function App() {
         {update && !update.hidden && (
           <div className="banner" role="status" data-notice="update">
             <I i={RefreshCw} s={15} />
-            <span className="notice-txt">{update.sure && runs.length ? `${runs.length} task${runs.length === 1 ? ' is' : 's are'} still running and will be stopped. Install anyway?` : `Zot Studio ${update.version} is ready to install. Studio closes while it installs; running tasks and dev servers are stopped first.`}</span>
+            <span className="notice-txt">{update.sure && runs.length ? `${runs.length} task${runs.length === 1 ? ' is' : 's are'} still running and will be stopped. Install anyway?` : `Zot Studio ${update.version} is downloaded. It installs by itself when nothing is running and the computer is idle, or when you close Studio.`}</span>
             <button className="btn sm primary" disabled={!!update.busy} onClick={async () => {
               if (runs.length && !update.sure) { setUpdate(u => ({ ...u, sure: true })); return; }
               setUpdate(u => ({ ...u, busy: true }));
               const r = await api('update:install');
               if (!r || !r.ok) { toast((r && r.error) || 'The update could not be installed.'); setUpdate(u => ({ ...u, busy: false })); }
-            }}>{update.busy ? 'Checking…' : update.sure && runs.length ? 'Stop them and install' : 'Install now'}</button>
+            }}>{update.busy ? 'Restarting…' : update.sure && runs.length ? 'Stop them and restart' : 'Restart now'}</button>
             <button className="btn sm ghost" onClick={() => setUpdate(u => ({ ...u, hidden: u.version }))}>Later</button>
           </div>
         )}

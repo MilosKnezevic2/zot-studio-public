@@ -89,9 +89,24 @@ force-pushes. `git:discard` and `git:stash` remove only files whose content is s
 Events: `dev:changed` `{ id }`, `dev:log` `{ id, line }`. All servers are stopped (process tree killed) when the app quits.
 
 ### updates (electron/services/updates.cjs)
-- `update:check` -> `{ ok, current, latest, available, releaseDate, folder }` or `{ ok: false, error, noFolder | unreachable | empty }`. Reads `latest.yml` in the folder of the Studio setting `update.folder` (written there by tools\publish.bat). Also runs 15 s after start and every 6 h; a newer version emits `update:available { version }`.
-- `update:last` -> `{ ok, last }` the answer of the last check.
-- `update:install` copies the installer named in latest.yml (a plain file name next to it, `.exe` only) to %TEMP%\zot-studio-update, checks its SHA-512 against latest.yml, starts it and quits Studio. A mismatch deletes the copy and starts nothing. In tests it stops after the check (`{ started: false, testing: true }`).
+Source: GitHub Releases of `MilosKnezevic2/zot-studio-public` (`releases/latest/download/latest.yml` and the installer it
+names), published by tools\release.bat. Only a packaged Studio updates itself. Every address, and every redirect, is
+checked before it is requested (github.com and *.githubusercontent.com only, https). In Studio the transport is
+Electron's `net.request` (system proxy); `net.fetch` is not used because it cancels a manual redirect.
+- `update:check` -> `{ ok, current, latest, available, releaseDate, source, ready, readyVersion, downloading, downloadError }`
+  or `{ ok: false, error, off | empty | offline }`. Also runs 20 s after start and every 5 min. A newer version emits
+  `update:available { version }` and starts a background download into %TEMP%\zot-studio-update; when its SHA-512
+  matches latest.yml it emits `update:ready { version }`. A mismatch, a stall (60 s without data) or a cut
+  connection deletes the file and is reported as `downloadError`.
+- `update:last` -> `{ ok, last, enabled, source }`.
+- `update:install` checks the downloaded installer once more, then quits Studio normally; as the last step of the
+  quit it starts the installer with `/S --force-run` (silent, Studio starts again). In tests it stops after the check
+  (`{ started: false, testing: true, args }`).
+- Idle install: every 30 s, when an update is ready, no run and no dev server is active and the system has been idle
+  for 3 min (`powerMonitor.getSystemIdleTime`), it installs the same way. On a normal close with an update ready,
+  the installer runs with `/S` only (Studio stays closed).
+- Tests: `ZOT_STUDIO_UPDATE_URL=http://127.0.0.1:<port>/` (tests only) replaces GitHub,
+  `ZOT_STUDIO_UPDATE_STALL_MS` shortens the stall limit, and downloads go to %TEMP%\zot-studio-test\update.
 
 ### site check (electron/services/sitecheck.cjs)
 - `site:scan` `{ id, baseUrl, widths: [360, 393, ...], maxPages?, startPath? }` -> `{ ok, issues, pages: [{ path, title, status }], failed: [{ path, msg }], widths, cancelled, ms, pagesTruncated }`
