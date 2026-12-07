@@ -146,6 +146,53 @@
 })()
 
 // ---
+// Data & backup: choose a backup folder (the test dialog returns the work folder), back up, remove the project,
+// restore the backup: the project comes back and nothing is replaced.
+(async () => {
+  const out = [];
+  await A.go('Data & backup');
+  const btn = (re) => T.qa('.zs-win button').find(b => re.test(b.textContent.trim()));
+  const folderRow = () => A.row('Backup folder');
+  out.push(T.ok('Backup folder row with Choose', !!folderRow() && !!btn(/^Choose/), ''));
+  out.push(T.ok("Studio's own folder warns about the same disk", /same disk/.test((folderRow() || {}).textContent || ''), ''));
+  out.push(T.ok('Back up every day is on', ((A.row('Back up every day') || document).querySelector('[role=switch]') || {}).getAttribute?.('aria-checked') === 'true', ''));
+  btn(/^Choose/).click();
+  await T.until(() => /Zot Studio backups/.test((folderRow() || {}).textContent || ''), 6000);
+  const work = (await window.zot.invoke('app:pickFolder', {})).path;
+  out.push(T.ok('the chosen folder shows with a subfolder for this computer', /Zot Studio backups/.test((folderRow() || {}).textContent || ''), ((folderRow() || {}).textContent || '').slice(0, 200)));
+  const g = await window.zot.invoke('cfg:studioGet', {});
+  out.push(T.ok('data.backupFolder saved', g.settings && g.settings['data.backupFolder'] && g.settings['data.backupFolder'].toLowerCase() === work.toLowerCase(), JSON.stringify(g.settings && g.settings['data.backupFolder'])));
+  btn(/Back up now/).click();
+  await T.until(() => T.qa('.zs-win .zs-item').some(i => /Restore/.test(i.textContent)), 15000);
+  const items = T.qa('.zs-win .zs-item').filter(i => /Restore/.test(i.textContent));
+  out.push(T.ok('the backup is listed with Restore', items.length === 1 && /Zot Studio backups/.test(items[0].textContent), String(items.length)));
+  const pid = window.__pid;
+  const rm = await window.zot.invoke('projects:remove', { id: pid });
+  const before = await window.zot.invoke('projects:list', {});
+  const has = (l) => !!((l && l.projects) || []).find(p => p.id === pid);
+  out.push(T.ok('project removed for the test', rm.ok && !has(before), JSON.stringify(rm).slice(0, 120)));
+  items[0].querySelector('button.btn').click();
+  const dlg = await T.until(() => T.q('.zs-dlg'), 3000);
+  out.push(T.ok('Restore asks first and says nothing is replaced', !!dlg && /Nothing that is here is replaced/.test(dlg.textContent), dlg ? dlg.textContent.slice(0, 160) : ''));
+  T.qa('.zs-dlg button').find(b => b.textContent.trim() === 'Restore').click();
+  const note = await T.until(() => T.qa('.zs-win .zs-hint').find(h => /^Restored:/.test(h.textContent)), 15000);
+  out.push(T.ok('the result is shown with Reload Studio', !!note && /1 project added/.test(note.textContent) && !!btn(/Reload Studio/), note ? note.textContent : ''));
+  const after = await window.zot.invoke('projects:list', {});
+  out.push(T.ok('the project is back', has(after), ''));
+  const sideBack = await T.until(() => T.qa('.phead').find(h => (h.getAttribute('title') || '').toLowerCase() === work.toLowerCase()), 5000);
+  out.push(T.ok('the sidebar shows it without a reload', !!sideBack, ''));
+  const list = T.qa('.zs-win .zs-item').filter(i => /Restore/.test(i.textContent));
+  out.push(T.ok('a safety backup was made first (2 backups now)', list.length === 2, String(list.length)));
+  const again = await window.zot.invoke('cfg:restoreBackup', { file: 'C:\Windows' });
+  out.push(T.ok('a path that is not a listed backup is refused', again.ok === false, JSON.stringify(again).slice(0, 120)));
+  out.push(T.ok('nothing sticks out of the page', A.fits() === '', A.fits()));
+  out.push(T.health('data'));
+  out.push(T.sum());
+  return out.join('\n');
+})()
+// ---
+(async () => { await A.go('Data & backup'); await T.sleep(1200); return 'shot:tools/tests/out/a13-data.png'; })()
+// ---
 (async () => { await A.go('This project'); await T.sleep(1500); return 'shot:tools/tests/out/a13-project.png'; })()
 // ---
 (async () => { await A.go('Costs'); await A.go('This project'); const g = T.qa('.zs-win .zs-group-ht b').find(b => b.textContent === 'Limits'); if (g) g.scrollIntoView(); await T.sleep(1500); return 'shot:tools/tests/out/a13-project2.png'; })()

@@ -171,7 +171,7 @@
   out.push(T.ok('the switch stores notify.finished', (await B.inv('cfg:studioGet')).settings['notify.finished'] === false));
   await B.flip('A task finished');
   // dead keys: accepted by the backend, no control, no reader anywhere in src/ or electron/
-  const dead = ['quality.blockCommitOnFail', 'git.branchPattern', 'data.crashRecovery', 'data.autoBackupDays'];
+  const dead = ['quality.blockCommitOnFail', 'git.branchPattern', 'data.crashRecovery'];
   const r = await B.inv('cfg:studioSet', { patch: { 'quality.blockCommitOnFail': true } });
   out.push(T.ok('quality.blockCommitOnFail can be stored...', r.ok, B.J(r).slice(0, 100)));
   await B.write(window.__W + '\\bad.txt', 'x');

@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..');
-const studio = ['quality.responsive', 'quality.seo', 'quality.a11y', 'quality.blockCommitOnFail', 'git.confirmPushDefault', 'git.confirmMerge', 'git.protectedBranches', 'git.branchPattern', 'tools.blocked', 'run.noMcp', 'dev.autoStart', 'dev.lan', 'notify.finished', 'notify.failed', 'notify.onlyWhenUnfocused', 'data.crashRecovery', 'data.autoBackupDays'];
+const studio = ['quality.responsive', 'quality.seo', 'quality.a11y', 'quality.blockCommitOnFail', 'git.confirmPushDefault', 'git.confirmMerge', 'git.protectedBranches', 'git.branchPattern', 'tools.blocked', 'run.noMcp', 'dev.autoStart', 'dev.lan', 'notify.finished', 'notify.failed', 'notify.onlyWhenUnfocused', 'data.crashRecovery', 'data.backupFolder', 'data.autoBackup', 'data.keepBackups'];
 const files = [];
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (!/node_modules|mockup/.test(e.name)) walk(f); } else if (/\.(cjs|js|jsx|mjs)$/.test(e.name)) files.push(f); } };
 walk(path.join(root, 'src')); walk(path.join(root, 'electron'));

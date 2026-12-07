@@ -555,6 +555,53 @@ function writeDraftsSync() {
   }
 }
 function draftsChanged() { draftsDirty = true; if (!draftsTimer) { draftsTimer = setTimeout(writeDraftsSync, 300); } }
+// A backup's studio-state.json merged into the live state: projects that are not here yet (by id and by folder),
+// and keys of the maps (chat titles, pins, chat settings, Studio settings, layout) that are not set here. Values that
+// exist here always win. Returns counts.
+function restoreStateFrom(b) {
+  const out = { projects: 0, entries: 0 };
+  if (!isObj(b) || !Array.isArray(b.projects)) return out;
+  const key = (p) => (z.IS_WIN ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const ids = new Set(state.projects.map(p => p.id));
+  const paths = new Set(state.projects.map(p => key(p.path)));
+  for (const p of b.projects) {
+    if (!isObj(p) || typeof p.id !== 'string' || !p.id || typeof p.path !== 'string' || !path.isAbsolute(p.path)) continue;
+    if (ids.has(p.id) || paths.has(key(p.path))) continue;
+    state.projects.push({ ...p });
+    ids.add(p.id); paths.add(key(p.path)); out.projects++;
+  }
+  for (const k of ['chatMeta', 'titles', 'pinned', 'settings', 'ui']) {
+    if (!isObj(b[k])) continue;
+    if (!isObj(state[k])) state[k] = {};
+    for (const [kk, v] of Object.entries(b[k])) if (kk !== '__proto__' && !Object.prototype.hasOwnProperty.call(state[k], kk)) { state[k][kk] = v; out.entries++; }
+  }
+  if (Array.isArray(b.media)) {
+    if (!Array.isArray(state.media)) state.media = [];
+    const mid = (m) => `${m.file}|${m.chatKey || ''}`;
+    const have = new Set(state.media.map(mid));
+    for (const m of b.media) if (isObj(m) && typeof m.file === 'string' && !have.has(mid(m))) { state.media.push(m); have.add(mid(m)); out.entries++; }
+  }
+  if (out.projects || out.entries) saveState();
+  // The sidebar and chat list pick the restored projects and chats up at once.
+  try { emit('projects:changed', {}); emit('chats:changed', {}); } catch { /* no window */ }
+  // Folders of restored projects may not exist on this computer: the list marks them as missing.
+  try { const st = services.find(x => x.name === 'store'); if (st && st.svc.checkMissing) st.svc.checkMissing().catch(() => {}); } catch { /* next start */ }
+  return out;
+}
+// Drafts of a backup that are not here; a draft written here is never replaced.
+function restoreDraftsFrom(b) {
+  if (!isObj(b) || !isObj(b.drafts)) return 0;
+  const d = loadDrafts();
+  let n = 0;
+  for (const [k, x] of Object.entries(b.drafts)) {
+    if (!validDraftKey(k) || d[k] || !isObj(x) || x.v === undefined) continue;
+    const v = cleanDraft(x.v);
+    if (v === undefined) continue;
+    d[k] = { v, at: +x.at || 0 }; n++;
+  }
+  if (n) draftsChanged();
+  return n;
+}
 function registerDrafts() {
   handle('drafts:get', ({ keys }) => {
     const d = loadDrafts();
@@ -624,6 +671,11 @@ const ctx = {
     return { runs, servers };
   },
   idleSeconds: () => powerMonitor.getSystemIdleTime(),
+  // Backups: window banners, and a restore that only adds what is missing here (it never replaces anything).
+  notice: (id, level, text) => notice(id, level, text, []),
+  clearNotice: (id) => clearNotice(id),
+  restoreState: (b) => restoreStateFrom(b),
+  restoreDrafts: (b) => restoreDraftsFrom(b),
   // A normal quit: before-quit stops runs and dev servers first.
   quit: () => { if (!TESTING) app.quit(); },
   // Only folders are opened: a file path from the page (an .exe, a .bat, a shortcut) is never started.

@@ -181,10 +181,11 @@
   await window.__set({ 'notify.finished': true, 'git.confirmMerge': true });
   // keys the backend accepts but no control shows and nothing reads
   const g = await B.inv('cfg:studioGet');
-  const hiddenKeys = ['quality.blockCommitOnFail', 'git.branchPattern', 'data.crashRecovery', 'data.autoBackupDays'];
-  out.push(T.ok('cfg:studioGet still returns four keys that have no control and no reader (dead settings, see report)', hiddenKeys.every(k => k in g.settings), hiddenKeys.filter(k => k in g.settings).join(', ')));
+  const hiddenKeys = ['quality.blockCommitOnFail', 'git.branchPattern', 'data.crashRecovery'];
+  out.push(T.ok('cfg:studioGet still returns three keys that have no control and no reader (dead settings, see report)', hiddenKeys.every(k => k in g.settings), hiddenKeys.filter(k => k in g.settings).join(', ')));
   await B.open('Data');
-  out.push(T.ok('the window does not promise an automatic backup it does not make', !/every \d+ days|automatic backup|auto-backup/i.test(B.win().textContent)));
+  // The daily backup is real since the backup folder feature (zotcfg autoBackupTick, unit tested); no interval is offered.
+  out.push(T.ok('the window does not promise a backup interval it does not have', !/every \d+ days/i.test(B.win().textContent)));
   await B.close();
   out.push(T.health('consumers'));
   return B.out([...out, T.sum()]);

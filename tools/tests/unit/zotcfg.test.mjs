@@ -800,20 +800,20 @@ await test('studio settings: defaults, validation, unknown keys rejected', async
   eq(g, { ok: true, settings: {
     'quality.responsive': true, 'quality.seo': true, 'quality.a11y': true, 'quality.blockCommitOnFail': false, 'git.confirmPushDefault': true, 'git.confirmMerge': true,
     'git.protectedBranches': ['main', 'master'], 'git.branchPattern': '', 'tools.blocked': [], 'run.noMcp': false, 'dev.autoStart': false, 'dev.lan': true,
-    'notify.finished': true, 'notify.failed': true, 'notify.onlyWhenUnfocused': true, 'budget.task': 0, 'run.codemode': false, 'run.maxSteps': 0, 'review.auto': false, 'git.secretGuard': true, 'context.awareness': true, 'context.alerts': true, 'prompts': [], 'data.crashRecovery': true, 'data.autoBackupDays': 7 } }, 'defaults');
+    'notify.finished': true, 'notify.failed': true, 'notify.onlyWhenUnfocused': true, 'budget.task': 0, 'run.codemode': false, 'run.maxSteps': 0, 'review.auto': false, 'git.secretGuard': true, 'context.awareness': true, 'context.alerts': true, 'prompts': [], 'data.crashRecovery': true, 'data.backupFolder': '', 'data.autoBackup': true, 'data.keepBackups': 10 } }, 'defaults');
   const bad = [
     { 'quality.seo': 'yes' }, { 'git.protectedBranches': 'main' }, { 'git.protectedBranches': ['ok', 5] }, { 'git.protectedBranches': ['has space'] }, { 'git.branchPattern': 7 }, { 'git.branchPattern': 'a b' },
-    { 'tools.blocked': ['Bad Tool'] }, { 'tools.blocked': 'bash' }, { 'run.noMcp': 1 }, { 'data.autoBackupDays': -1 }, { 'data.autoBackupDays': 1.5 }, { 'data.autoBackupDays': '7' }, { 'data.autoBackupDays': 9999 },
+    { 'tools.blocked': ['Bad Tool'] }, { 'tools.blocked': 'bash' }, { 'run.noMcp': 1 }, { 'data.keepBackups': 0 }, { 'data.keepBackups': 1.5 }, { 'data.keepBackups': '7' }, { 'data.keepBackups': 101 }, { 'data.autoBackup': 1 }, { 'data.backupFolder': 'relative/x' }, { 'data.backupFolder': 5 }, { 'data.autoBackupDays': 7 },
     { 'unknown.key': true }, { zotPath: 'evil.exe' }, { 'quality.seo': false, nope: 1 }, {}, null,
     { 'budget.task': -1 }, { 'run.maxSteps': 2.5 }, { 'prompts': [{ name: '', text: 'x' }] }, { 'prompts': 'x' }, { 'git.secretGuard': 'no' }, { 'context.awareness': 'yes' },
     { 'update.folder': 'C:\\x' }, // the shared update folder was replaced by GitHub Releases: the old key is unknown now
   ];
   for (const p of bad) eq((await call('studioSet', { patch: p }, s.o)).ok, false, `rejects ${JSON.stringify(p)}`);
   eq(s.store.size, 0, 'rejected patches store nothing, including the valid half of a mixed patch');
-  const r = await call('studioSet', { patch: { 'quality.seo': false, 'git.protectedBranches': ['main', 'release/*', 'main'], 'tools.blocked': ['bash', 'powershell'], 'data.autoBackupDays': 0, 'git.branchPattern': 'feature/{slug}' } }, s.o);
+  const r = await call('studioSet', { patch: { 'quality.seo': false, 'git.protectedBranches': ['main', 'release/*', 'main'], 'tools.blocked': ['bash', 'powershell'], 'data.keepBackups': 3, 'git.branchPattern': 'feature/{slug}' } }, s.o);
   ok(r.ok, r.error);
-  eq([r.settings['quality.seo'], r.settings['git.protectedBranches'], r.settings['tools.blocked'], r.settings['data.autoBackupDays'], r.settings['git.branchPattern'], r.settings['quality.a11y']],
-    [false, ['main', 'release/*'], ['bash', 'powershell'], 0, 'feature/{slug}', true], 'stored and returned, duplicates removed');
+  eq([r.settings['quality.seo'], r.settings['git.protectedBranches'], r.settings['tools.blocked'], r.settings['data.keepBackups'], r.settings['git.branchPattern'], r.settings['quality.a11y']],
+    [false, ['main', 'release/*'], ['bash', 'powershell'], 3, 'feature/{slug}', true], 'stored and returned, duplicates removed');
   eq(s.store.get('tools.blocked'), ['bash', 'powershell'], 'persisted under the fixed key name');
   s.store.set('dev.lan', 'garbage');
   eq((await call('studioGet', {}, s.o)).settings['dev.lan'], true, 'a corrupt stored value reads as the default');
@@ -898,6 +898,129 @@ await test('data: info, backup excludes credentials, keeps the newest 10, audit 
   eq((await call('audit', { limit: 'x' }, s.o)).entries.length, 3, 'a bad limit falls back to the default');
 });
 
+/* ====================================================================== backup folder, restore, daily backup */
+await test('backup folder: chosen folder per computer, refused places, unreachable folder, keep count', async () => {
+  const s = sandbox();
+  s.o.machine = 'PC-ONE';
+  write(path.join(s.home, 'sessions', 'p', 'a.jsonl'), '{"a":1}\n');
+  write(path.join(s.home, 'sessions', 'auth.json'), JSON.stringify({ k: SECRET }));
+  write(path.join(s.userData, 'media', 'm1.png'), 'png');
+  const cloud = path.join(s.root, 'OneDrive');
+  eq((await call('setBackupFolder', { path: path.join(s.root, 'nope') }, s.o)).ok, false, 'a folder that does not exist is refused');
+  eq((await call('setBackupFolder', { path: 'relative' }, s.o)).ok, false, 'a relative path is refused');
+  eq((await call('setBackupFolder', { path: path.join(s.home, 'sessions') }, s.o)).ok, false, 'a folder inside the chats is refused');
+  eq(s.store.has('data.backupFolder'), false, 'nothing stored after refusals');
+  fs.mkdirSync(cloud);
+  const set = await call('setBackupFolder', { path: cloud }, s.o);
+  eq([set.ok, set.folder, set.backupsDir], [true, cloud, path.join(cloud, 'Zot Studio backups', 'PC-ONE')], 'chosen folder stored, backups in a subfolder per computer');
+  ok(fs.readdirSync(cloud).length === 0, 'the write test leaves nothing behind');
+  const b = await call('backupNow', {}, s.o);
+  ok(b.ok && b.folder.startsWith(set.backupsDir + path.sep), b.error || b.folder);
+  ok(fs.existsSync(path.join(b.folder, 'media', 'm1.png')), 'attachments are in the backup');
+  ok(!fs.existsSync(path.join(b.folder, 'sessions', 'auth.json')), 'auth.json is never copied');
+  // Other computers' backups in the same synced folder are listed and never pruned here.
+  const other = path.join(cloud, 'Zot Studio backups', 'PC-TWO');
+  for (let d = 1; d <= 3; d++) write(path.join(other, `2020-02-0${d}T10-00-00-000Z`, 'sessions', 'x.jsonl'), 'two');
+  for (let d = 1; d <= 3; d++) write(path.join(set.backupsDir, `2020-01-0${d}T10-00-00-000Z`, 'sessions', 'x.jsonl'), 'one');
+  s.store.set('data.keepBackups', 2);
+  const b2 = await call('backupNow', {}, s.o);
+  ok(b2.ok, b2.error);
+  eq(fs.readdirSync(set.backupsDir).length, 2, 'this computer keeps 2');
+  eq(fs.readdirSync(other).length, 3, "another computer's backups are untouched");
+  const info = await call('dataInfo', {}, s.o);
+  eq([info.folder, info.machine, info.keep, info.auto], [cloud, 'PC-ONE', 2, true], 'dataInfo names folder, computer, keep and auto');
+  eq(info.backups.filter(x => !x.mine).map(x => x.machine), ['PC-TWO', 'PC-TWO', 'PC-TWO'], 'other computer listed with its name');
+  ok(info.backups.filter(x => x.mine).length === 2 && info.backups[0].file === b2.folder, 'own backups listed, newest first');
+  // The folder disappears (a USB disk unplugged): a clear error, nothing created.
+  fs.rmSync(cloud, { recursive: true, force: true });
+  const gone = await call('backupNow', {}, s.o);
+  eq([gone.ok, gone.unreachable, fs.existsSync(cloud)], [false, true, false], 'unreachable folder: error, never created anew');
+  ok(/cannot be reached/.test(gone.error), gone.error);
+  // Back to Studio's own folder.
+  eq((await call('setBackupFolder', { path: '' }, s.o)).ok, true, 'empty path resets');
+  eq((await call('dataInfo', {}, s.o)).backupsDir, path.join(s.userData, 'backups'), "Studio's own folder again");
+});
+
+await test('restore: adds what is missing, never replaces, makes a safety backup first', async () => {
+  const s = sandbox();
+  s.o.machine = 'NEW-PC';
+  const states = [];
+  const drafts = [];
+  s.o.restoreState = (v) => { states.push(v); return { projects: 1, entries: 2 }; };
+  s.o.restoreDrafts = (v) => { drafts.push(v); return 1; };
+  const cloud = path.join(s.root, 'Drive');
+  fs.mkdirSync(cloud);
+  eq((await call('setBackupFolder', { path: cloud }, s.o)).ok, true, 'folder set');
+  // A backup that came from the old computer.
+  const old = path.join(cloud, 'Zot Studio backups', 'OLD-PC', '2026-01-01T10-00-00-000Z');
+  write(path.join(old, 'sessions', 'p', 'kept.jsonl'), 'FROM BACKUP');
+  write(path.join(old, 'sessions', 'p', 'new.jsonl'), 'restored chat');
+  write(path.join(old, 'sessions', 'auth.json'), JSON.stringify({ k: SECRET }));
+  write(path.join(old, 'media', 'pic.png'), 'pic');
+  writeJson(path.join(old, 'studio', 'studio-state.json'), { version: 1, projects: [{ id: 'p1', path: 'C:\\work\\p1', name: 'p1' }] });
+  writeJson(path.join(old, 'studio', 'drafts.json'), { version: 1, drafts: { 'zs.draft.x': { v: 'hi', at: 1 } } });
+  writeJson(path.join(old, 'backup.json'), { files: 5, bytes: 50 });
+  // What is already on this computer.
+  write(path.join(s.home, 'sessions', 'p', 'kept.jsonl'), 'HERE');
+  eq((await call('restoreBackup', { file: path.join(s.root, 'not-a-backup') }, s.o)).ok, false, 'a path that is not a listed backup is refused');
+  const r = await call('restoreBackup', { file: old }, s.o);
+  ok(r.ok, r.error);
+  eq(readRaw(path.join(s.home, 'sessions', 'p', 'kept.jsonl')), 'HERE', 'an existing chat is never replaced');
+  eq(readRaw(path.join(s.home, 'sessions', 'p', 'new.jsonl')), 'restored chat', 'a missing chat is added');
+  ok(!fs.existsSync(path.join(s.home, 'sessions', 'auth.json')), 'auth.json is never restored');
+  eq(readRaw(path.join(s.userData, 'media', 'pic.png')), 'pic', 'attachments restored');
+  eq([r.chatsAdded, r.chatsKept, r.mediaAdded, r.projectsAdded, r.entriesAdded, r.draftsAdded, r.failed, r.stateMissing], [1, 1, 1, 1, 2, 1, 0, false], 'counts');
+  eq([states.length, states[0].projects[0].id, drafts.length, Object.keys(drafts[0].drafts)], [1, 'p1', 1, ['zs.draft.x']], 'state and drafts handed to the app');
+  ok(r.safety && r.safety.startsWith(path.join(cloud, 'Zot Studio backups', 'NEW-PC') + path.sep) && fs.existsSync(path.join(r.safety, 'sessions', 'p', 'kept.jsonl')), 'safety backup of the state before the restore');
+  eq(readRaw(path.join(r.safety, 'sessions', 'p', 'kept.jsonl')), 'HERE', 'the safety backup holds the old state');
+  ok(s.audits.some(a => a.action === 'data.restore'), 'restore audited');
+  // Restoring one of this computer's own backups with keep = 1: the safety backup must not prune the source.
+  s.store.set('data.keepBackups', 1);
+  const own = r.safety;
+  const r2 = await call('restoreBackup', { file: own }, s.o);
+  ok(r2.ok && fs.existsSync(own), r2.error || 'source kept');
+  eq([r2.chatsAdded, r2.chatsKept], [0, 1], 'nothing new to add from the safety backup');
+  // No safety backup possible: nothing is restored.
+  write(path.join(old, 'sessions', 'p', 'third.jsonl'), 'x');
+  const gone = path.join(s.root, 'gone');
+  s.store.set('data.backupFolder', gone);
+  const r3 = await cfg.restoreBackup({ file: old }, s.o);
+  eq(r3.ok, false, 'restore refused');
+  s.store.set('data.backupFolder', cloud);
+  const r4 = await call('restoreBackup', { file: old }, { ...s.o, restoreState: undefined });
+  eq(r4.ok, false, 'no app hook: refused');
+  ok(!fs.existsSync(path.join(s.home, 'sessions', 'p', 'third.jsonl')), 'nothing copied by refused restores');
+});
+
+await test('daily backup: off, recent, due, failure banner', async () => {
+  const s = sandbox();
+  s.o.machine = 'PC';
+  const notes = [];
+  s.o.notice = (id, level, text) => notes.push({ id, level, text });
+  s.o.clearNotice = (id) => notes.push({ id, cleared: true });
+  write(path.join(s.home, 'sessions', 'a.jsonl'), 'x');
+  s.store.set('data.autoBackup', false);
+  eq((await call('autoBackupTick', {}, s.o)).skipped, 'off', 'switched off: nothing');
+  s.store.set('data.autoBackup', true);
+  const bdir = path.join(s.userData, 'backups');
+  write(path.join(bdir, new Date(Date.now() - 3600e3).toISOString().replace(/:/g, '-').replace('.', '-'), 'sessions', 'a.jsonl'), 'x');
+  eq((await call('autoBackupTick', {}, s.o)).skipped, 'recent', 'a backup from an hour ago: nothing');
+  fs.rmSync(bdir, { recursive: true, force: true });
+  write(path.join(bdir, '2020-01-01T10-00-00-000Z', 'sessions', 'a.jsonl'), 'x');
+  const r = await call('autoBackupTick', {}, s.o);
+  ok(r.ok && r.folder, r.error);
+  eq(fs.readdirSync(bdir).length, 2, 'a new backup next to the old one');
+  ok(notes.some(n => n.id === 'backup' && n.cleared), 'a working backup clears the banner');
+  ok(s.events.some(e => e.channel === 'data:backup' && e.payload.ok), 'data:backup emitted');
+  eq((await call('dataInfo', {}, s.o)).lastAuto.ok, true, 'lastAuto shown in dataInfo');
+  s.store.set('data.backupFolder', path.join(s.root, 'unplugged'));
+  const f = await call('autoBackupTick', {}, s.o);
+  eq(f.ok, false, 'unreachable folder fails');
+  const n = notes.filter(x => !x.cleared).pop();
+  ok(n && n.id === 'backup' && n.level === 'warn' && /automatic backup did not work/.test(n.text), JSON.stringify(n));
+  eq((await call('dataInfo', {}, s.o)).lastAuto.ok, false, 'the failure is shown in Settings');
+});
+
 /* ====================================================================== wiring */
 await test('register: every channel is wired, handlers never throw', async () => {
   const s = sandbox();
@@ -908,7 +1031,7 @@ await test('register: every channel is wired, handlers never throw', async () =>
   };
   cfg.register((ch, fn) => handlers.set(ch, fn), ctx);
   const want = ['cfg:overview', 'cfg:providers', 'cfg:setKey', 'cfg:signOut', 'cfg:login', 'cfg:models', 'cfg:getConfig', 'cfg:setConfig', 'cfg:skills', 'cfg:setSkillEnabled', 'cfg:readSkill',
-    'cfg:mcp', 'cfg:mcpAdd', 'cfg:mcpSet', 'cfg:mcpRemove', 'cfg:instructions', 'cfg:readText', 'cfg:writeText', 'cfg:studioGet', 'cfg:studioSet', 'cfg:dataInfo', 'cfg:backupNow', 'cfg:openFolder', 'cfg:audit'];
+    'cfg:mcp', 'cfg:mcpAdd', 'cfg:mcpSet', 'cfg:mcpRemove', 'cfg:instructions', 'cfg:readText', 'cfg:writeText', 'cfg:studioGet', 'cfg:studioSet', 'cfg:dataInfo', 'cfg:backupNow', 'cfg:setBackupFolder', 'cfg:restoreBackup', 'cfg:openFolder', 'cfg:audit'];
   for (const ch of want) ok(handlers.has(ch), `${ch} is registered`);
   for (const [ch, fn] of handlers) {
     for (const payload of [undefined, null, 'text', 42, [], { cwd: 5, path: {}, provider: [], patch: 'x', name: null, scope: 1, which: {}, limit: {} }]) {
@@ -928,7 +1051,7 @@ await test('register: every channel is wired, handlers never throw', async () =>
 await test('safety: no secret in any result or printed line, real ZOT_HOME untouched by path', async () => {
   eq(leaks, [], 'leaks');
   ok(seenResults.length > 300, `every result was scanned (${seenResults.length})`);
-  for (const name of ['providers', 'signOut', 'setKey', 'mcp', 'mcpAdd', 'mcpSet', 'mcpRemove', 'readText', 'writeText', 'skills', 'readSkill', 'backupNow', 'dataInfo', 'audit', 'login', 'getConfig', 'setConfig', 'models', 'overview', 'instructions', 'studioGet', 'studioSet', 'openFolder', 'setSkillEnabled', 'loginCancel']) ok(seenResults.includes(name), `${name} was exercised`);
+  for (const name of ['providers', 'signOut', 'setKey', 'mcp', 'mcpAdd', 'mcpSet', 'mcpRemove', 'readText', 'writeText', 'skills', 'readSkill', 'backupNow', 'dataInfo', 'setBackupFolder', 'restoreBackup', 'autoBackupTick', 'audit', 'login', 'getConfig', 'setConfig', 'models', 'overview', 'instructions', 'studioGet', 'studioSet', 'openFolder', 'setSkillEnabled', 'loginCancel']) ok(seenResults.includes(name), `${name} was exercised`);
   ok(!path.resolve(TMP).toLowerCase().startsWith(path.resolve(REAL_HOME).toLowerCase()), 'the temp folder is not inside the real ZOT_HOME');
   ok(!fs.existsSync(path.join(TMP, 'env-default-home')), 'no call fell back to a default home');
 });

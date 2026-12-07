@@ -11,7 +11,7 @@ A Windows desktop app for the [zot](https://zot.sh) coding agent. Zot Studio is 
 - **Preview**: the real page from the dev server at the widths of your devices, a list of problems per page and width, and the Preview Lab in its own window.
 - **Awareness**: every message carries a short `<studio-context>` block, so zot knows what changed outside the chat, what you see in the Preview, and what other chats did. A zot extension stops zot from overwriting a file someone changed after zot last read it.
 - **Costs and control**: pause and resume a running task, budget warnings, cost per chat and project.
-- **Settings**: sign-in to AI providers, models, skills, MCP servers, tools, rules (AGENTS.md), quality checks, Git safety, backup.
+- **Settings**: sign-in to AI providers, models, skills, MCP servers, tools, rules (AGENTS.md), quality checks, Git safety, backup and restore.
 
 Chats are plain zot sessions in `%LOCALAPPDATA%\zot\sessions`, so you can also continue them from a terminal.
 
@@ -78,6 +78,17 @@ Drafts, chats and settings are saved before Studio closes. Running from source (
    It checks that the version is higher than the newest release, builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
 
 Installed copies pick the release up within about 5 minutes.
+
+## Backups and a new computer
+
+Everything stays on your computer: there is no account and no server. Code belongs in Git and GitHub (Studio offers that for every project). Chats, attachments and Studio's own data are covered by backups in Settings, Data & backup:
+
+- **Backup folder**: by default Studio's own folder. Choose a OneDrive, Google Drive, Dropbox or USB folder so a broken or lost computer does not take the backups with it. Each computer writes to its own subfolder (`Zot Studio backups<computer name>`), so several computers can share one synced folder.
+- **Back up every day**: while Studio is open it makes a backup when the newest one is a day old. If that fails (for example the USB disk is not connected), a bar at the top says so.
+- **Backups to keep**: 10 by default. Only this computer's older backups are removed.
+- **Restore**: adds the chats, projects, attachments and drafts of a backup that are missing here. Nothing is replaced or removed, and a backup of the current state is made first.
+
+Sign-ins and API keys are never copied. On a new computer: install Studio and zot, sign in, choose the same backup folder, then press **Restore** on the newest backup of the old computer. Restored projects whose folder is not on the new computer are marked as missing until you clone their repositories to the same place.
 
 ## Keyboard shortcuts
 

@@ -118,6 +118,22 @@ Electron's `net.request` (system proxy); `net.fetch` is not used because it canc
 - `cfg:studioGet` -> `{ ok, settings }` with keys such as `git.confirmPushDefault`, `git.confirmMerge`, `git.protectedBranches`, `quality.responsive`, `quality.seo`, `quality.a11y`, `quality.blockCommitOnFail`, `dev.autoStart`, `dev.lan`. Event `settings:changed` `{ key }`.
 - `cfg:limits` `{ refresh? }` -> `{ ok, accounts: [{ provider: 'anthropic'|'openai-codex', name, plan?, windows: [{ id, label, percent (0-100), resetsAt (ISO), active? }], error? }], at }`. Subscription usage windows (5 hours, weekly, per model) read with the sign-in in auth.json from the provider's status endpoint: no tokens are spent, nothing changes, no token is ever returned. Cached 60 s. In test mode no provider is called (`testing: true`, or the prepared file named by `ZOT_STUDIO_TEST_LIMITS`).
 
+- Backups (same service):
+  - `cfg:dataInfo` -> `{ ok, sessionsDir, sessionCount, sessionBytes, studioDir, backupsDir, folder, machine, auto, keep, backups: [{ file, name, time, bytes, files, machine, mine }], lastAuto }`.
+    `folder` is the chosen backup folder ('' = Studio's own `<userData>ackups`); in a chosen folder each computer
+    writes to `<folder>Zot Studio backups<computer name>`, and the backups of other computers there are listed too.
+  - `cfg:backupNow` -> `{ ok, folder, files, bytes, skipped, failed, tooBig, notCopied, removed }`. Copies sessions,
+    Studio's media and its top-level .json files, never auth.json. Keeps the newest `data.keepBackups` (default 10)
+    of this computer only. A chosen folder that is gone -> `{ ok:false, unreachable:true }`, never created anew.
+  - `cfg:setBackupFolder` `{ path }` -> `{ ok, folder, backupsDir }`. '' resets. Refused: missing, not writable,
+    inside the sessions or media folder.
+  - `cfg:restoreBackup` `{ file }` (one of `backups[].file`) -> `{ ok, from, safety, chatsAdded, chatsKept, mediaAdded, failed, projectsAdded, entriesAdded, draftsAdded, stateMissing, stateUnreadable }`.
+    Makes a safety backup first, then only adds what is missing (chats, attachments, projects, titles, settings,
+    drafts); nothing is replaced or removed. Emits `projects:changed` and `chats:changed`.
+  - Daily backup (`data.autoBackup`, default on): 2 min after start and every hour, a backup when this computer's
+    newest is a day old. Event `data:backup` `{ at, ok, error?, folder?, files? }`; a failure shows the window
+    notice `backup` until a backup works again.
+
 ### projects: dev server detection (electron/services/store.cjs)
 - A project without a dev setup is looked at again after every run in it ends and when the project list loads, so a site that zot just created gets the dev server button by itself. `projects:update` `{ patch: { dev: null } }` switches it off for good (`devOff`); `{ patch: { redetect: true } }` looks again and switches it back on.
 

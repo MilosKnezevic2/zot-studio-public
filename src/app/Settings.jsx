@@ -34,7 +34,7 @@ const SECTIONS = [
   { id: 'dev', group: 'Workspace', title: 'Dev server & preview', desc: 'How Studio starts and shows your local site.', kw: 'auto-start dev server lan address phone network' },
   { id: 'appearance', group: 'Workspace', title: 'Appearance', desc: 'The colour theme of the app.', kw: `theme dark light ${THEMES.map(t => t.name).join(' ')}` },
   { id: 'notifications', group: 'Workspace', title: 'Notifications', desc: 'When Studio should get your attention.', kw: 'task finished failed only when window is not focused' },
-  { id: 'data', group: 'This computer', title: 'Data & backup', desc: 'Where chats live and how to copy them.', kw: 'chats sessions stored path size back up now backups open folder' },
+  { id: 'data', group: 'This computer', title: 'Data & backup', desc: 'Where chats live, backups and restore.', kw: 'chats sessions stored path size back up now backups open folder restore daily automatic onedrive google drive new computer' },
   { id: 'activity', group: 'This computer', title: 'Activity log', desc: 'Sensitive actions Studio performed on this computer.', kw: 'audit log who action time push merge sign-in sign-out copy' },
   { id: 'keys', group: 'This computer', title: 'Keyboard shortcuts', desc: 'The keys that drive Studio.', kw: 'shortcut ctrl k ctrl n ctrl b esc enter shift' },
   { id: 'about', group: 'This computer', title: 'About', desc: 'Versions, updates and diagnostics.', kw: 'version update install new version automatic github release zot cli path location copy system info logs folder' },
@@ -1950,10 +1950,45 @@ function AppearanceSection({ themeId, setThemeId }) {
 }
 
 /* ================================================================== 12. data */
+function restoreText(r) {
+  const parts = [];
+  parts.push(`${r.chatsAdded} chat file${r.chatsAdded === 1 ? '' : 's'} added`);
+  if (r.projectsAdded) parts.push(`${r.projectsAdded} project${r.projectsAdded === 1 ? '' : 's'} added`);
+  if (r.mediaAdded) parts.push(`${r.mediaAdded} attachment${r.mediaAdded === 1 ? '' : 's'} added`);
+  if (r.draftsAdded) parts.push(`${r.draftsAdded} draft${r.draftsAdded === 1 ? '' : 's'} added`);
+  if (r.chatsKept) parts.push(`${r.chatsKept} chat file${r.chatsKept === 1 ? ' was' : 's were'} already here and stayed as they are`);
+  if (r.failed) parts.push(`${r.failed} file${r.failed === 1 ? '' : 's'} could not be copied`);
+  if (r.stateUnreadable) parts.push("the backup's project list could not be read");
+  return `Restored: ${parts.join(', ')}.`;
+}
+
 function DataSection() {
-  const { say } = useS();
+  const { say, open } = useS();
   const info = useLoad(() => api('cfg:dataInfo'));
+  const stu = useStudio();
   const [pend, run] = usePending();
+  const [restored, setRestored] = useState(null);
+  useEffect(() => on('data:backup', () => info.reload(true)), []);
+  const chooseFolder = () => run('folder', async () => {
+    const d = info.data || {};
+    const p = await api('app:pickFolder', { start: d.folder || undefined, title: 'Choose the backup folder' });
+    if (!p || !p.ok || !p.path) return;
+    const r = await api('cfg:setBackupFolder', { path: p.path });
+    if (r && r.ok) { say(`Backups now go to ${r.backupsDir || r.folder}`); await info.reload(true); } else say((r && r.error) || 'That folder cannot be used.');
+  });
+  const resetFolder = () => run('folder', async () => {
+    const r = await api('cfg:setBackupFolder', { path: '' });
+    if (r && r.ok) { say("Backups go to Studio's own folder again"); await info.reload(true); } else say((r && r.error) || 'That did not work.');
+  });
+  const restore = (b) => open({
+    type: 'confirm', title: `Restore the backup of ${fmtDate(b.time)}?`, label: 'Restore',
+    body: "Studio adds the chats, projects, attachments and drafts from this backup that are missing here. Nothing that is here is replaced or removed. A backup of the current state is made first.",
+    onYes: async () => {
+      const r = await api('cfg:restoreBackup', { file: b.file });
+      if (r && r.ok) { setRestored(r); await info.reload(true); }
+      return r;
+    },
+  });
   const openDir = (which) => run(`open:${which}`, async () => { const r = await api('cfg:openFolder', { which }); if (r && r.ok === false) say(r.error || 'The folder could not be opened.'); });
   const backup = () => run('backup', async () => {
     const r = await api('cfg:backupNow');
@@ -1986,22 +2021,49 @@ function DataSection() {
           )}
         </Loaded>
       </Group>
-      <Group title="Backups" sub="A backup is a plain copy of all chats and Studio's state in a second folder. Sign-ins and keys are never copied."
+      <Group title="Backups" sub="A backup is a plain copy of all chats, attachments and Studio's state. Sign-ins and keys are never copied. Code belongs in Git and GitHub, not in a backup."
         actions={<Busy on={!!pend.backup} className="btn sm primary" icon={Database} onClick={backup}>{pend.backup ? 'Backing up…' : 'Back up now'}</Busy>}>
         <Loaded st={info} label="Looking for backups…" lines={3}>
           {(d) => (
             <>
+              <div className="zs-card">
+                <Row icon={FolderCog} label="Backup folder" find="backup folder onedrive google drive dropbox usb another disk choose"
+                  sub={d.folder
+                    ? <><span className="zs-mono">{d.backupsDir}</span><br />Backups of other computers in this folder can be restored here too.</>
+                    : <><span className="zs-mono">{d.backupsDir}</span><br />This is on the same disk as your chats. Choose a OneDrive, Google Drive or USB folder so a broken or lost computer does not take the backups with it.</>}>
+                  {d.folder && <Busy on={!!pend.folder} className="btn sm" onClick={resetFolder}>Use Studio's folder</Busy>}
+                  <Busy on={!!pend.folder} className="btn sm" icon={FolderOpen} onClick={chooseFolder}>Choose…</Busy>
+                </Row>
+                <SwRow icon={History} label="Back up every day" find="automatic daily backup auto"
+                  sub={d.lastAuto && !d.lastAuto.ok
+                    ? <span style={{ color: 'var(--bad)' }}>Last automatic backup failed: {d.lastAuto.error}</span>
+                    : 'While Studio is open, a backup is made when the newest one is a day old.'}
+                  on={(stu.v ? stu.v['data.autoBackup'] : d.auto) !== false} disabled={stu.busy('data.autoBackup')} onChange={v => stu.save({ 'data.autoBackup': v })} />
+                <Row icon={Database} label="Backups to keep" sub="Older backups of this computer are removed. Other computers' backups are never removed here." find="keep backups how many">
+                  <Num value={(stu.v && stu.v['data.keepBackups']) || d.keep || 10} min={1} max={100} disabled={stu.busy('data.keepBackups')} onChange={v => stu.save({ 'data.keepBackups': v })} unit="backups" label="Backups to keep" />
+                </Row>
+              </div>
+              {restored && (
+                <Hit find="restore restored reload" className="zs-toolbar">
+                  <span className="zs-hint">{restoreText(restored)} Reload Studio to see everything.</span>
+                  <div className="grow" />
+                  <button type="button" className="btn sm primary" onClick={() => location.reload()}>Reload Studio</button>
+                </Hit>
+              )}
               <Hit find="backups back up now restore list" className="zs-card">
                 {d.backups.length === 0 ? <Empty icon={History} title="No backups yet">Use Back up now to create the first one.</Empty> : d.backups.map(b => (
                   <div className="zs-item" key={b.file}>
                     <span className="zs-item-ic"><I i={History} s={14} /></span>
-                    <div className="zs-item-m"><div className="zs-item-n"><b>{fmtDate(b.time)}</b><span className="zs-badge">{fmtBytes(b.bytes)}</span></div><span className="zs-item-d one zs-mono" title={b.file}>{b.file}</span></div>
-                    <div className="zs-item-a"><button type="button" className="ibtn sm" aria-label="Copy backup path" title="Copy path" onClick={() => copyText(b.file, 'Path copied')}><I i={Copy} s={14} /></button></div>
+                    <div className="zs-item-m"><div className="zs-item-n"><b>{fmtDate(b.time)}</b><span className="zs-badge">{fmtBytes(b.bytes)}</span>{!b.mine && <span className="zs-badge" title="A backup from another computer">{b.machine}</span>}</div><span className="zs-item-d one zs-mono" title={b.file}>{b.file}</span></div>
+                    <div className="zs-item-a">
+                      <button type="button" className="ibtn sm" aria-label="Copy backup path" title="Copy path" onClick={() => copyText(b.file, 'Path copied')}><I i={Copy} s={14} /></button>
+                      <button type="button" className="btn sm" aria-label={`Restore the backup of ${fmtDate(b.time)}`} onClick={() => restore(b)}>Restore</button>
+                    </div>
                   </div>
                 ))}
               </Hit>
               <Hit find="backups folder open" className="zs-toolbar">
-                <span className="zs-hint">Studio keeps the newest {d.keep || 10} backups. To restore, close Studio and copy a backup's sessions folder back by hand.</span>
+                <span className="zs-hint">Restore adds what is missing and never replaces anything. On a new computer: install Studio, choose the same backup folder, then restore.</span>
                 <div className="grow" />
                 <Busy on={!!pend['open:backups']} className="btn sm" icon={FolderOpen} onClick={() => openDir('backups')}>Open backups folder</Busy>
               </Hit>
