@@ -1040,6 +1040,28 @@ await test('tasks: chatBusy is true only while a run works in that chat', async 
   eq(fixed.chatBusy('k-busy'), false, 'free after the run ended');
 });
 
+await test('model swap: zot using another model than the one asked for is told to the window and to run end listeners', async () => {
+  reset();
+  const ends = [];
+  fixed.onRunEnd((i) => { ends.push(i); });
+  const root = mkdir(work, 'swap');
+  const a = await fixed.startRun({ prompt: 'hello [swapmodel]', cwd: root, chatKey: 'k-swap', model: 'claude-gone-1' });
+  ok(a.ok, a.error);
+  const ex = await exitOf(a.runId, 30000);
+  eq(ex.code, 0, 'zot itself does not fail');
+  const w = events.filter(([c, p]) => c === 'run:model' && p.runId === a.runId);
+  eq(w.length, 1, 'one warning');
+  eq(w[0][1].asked, 'claude-gone-1'); eq(w[0][1].used, 'claude-sonnet-5-5');
+  ok(/claude-gone-1/.test(w[0][1].text) && /claude-sonnet-5-5/.test(w[0][1].text), w[0][1].text);
+  eq(ex.modelSwap && ex.modelSwap.used, 'claude-sonnet-5-5', 'run:exit carries it');
+  const e = ends.find(x => x.runId === a.runId);
+  eq(e && e.modelSwap, { asked: 'claude-gone-1', used: 'claude-sonnet-5-5' }, 'listener told');
+  // A normal run has none.
+  const b = await runOnce(fixed, { prompt: 'hello', cwd: root, chatKey: 'k-swap2' }, 30000);
+  ok(!events.some(([c, p]) => c === 'run:model' && p.runId === b.start.runId), 'no warning without a swap');
+  ok(!b.exit.modelSwap, 'no swap on exit');
+});
+
 if (orig) { try { orig.dispose(); } catch { /* closing */ } }
 console.log(`SUMMARY ${pass}/${total} passed, ${total - pass} failed${failed.length ? ': ' + failed.join('; ') : ''}`);
 try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { console.log('(temp folder not removed: ' + ROOT + ')'); }

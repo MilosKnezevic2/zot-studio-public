@@ -345,6 +345,24 @@
   const panel = await T.until(() => T.q('[data-testid=tasks-panel]'), 5000);
   await T.sleep(500);
   out.push(T.ok('S10: the panel opens after the reload and shows the finished list', !!panel && panel.dataset.listStatus === 'done' && T.qa('[data-testid=task-row]').length === 3, panel ? panel.dataset.listStatus + ' rows=' + T.qa('[data-testid=task-row]').length : 'no panel'));
+  // S12: zot swaps a model it does not know: a toast, a note on the task and on the plan, the list still finishes.
+  await I('tasks:clear', { projectId: ids.A, which: 'all' });
+  await I('tasks:add', { projectId: ids.A, title: 'Swapped model', prompt: 'hello [swapmodel] [think:300]' });
+  await I('tasks:add', { projectId: ids.A, title: 'After the swap', prompt: 'hello [think:100]' });
+  await I('tasks:start', { projectId: ids.A, ...ids.M });
+  const toastSeen = await T.until(() => T.qa('.toast').find(x => /does not know the model .* and used claude-sonnet-5-5 instead/.test(x.textContent)), 20000);
+  out.push(T.ok('S12: a model swap shows a toast', !!toastSeen, T.qa('.toast').map(x => x.textContent).join(' | ').slice(0, 300)));
+  let sl; const t1 = Date.now();
+  while (Date.now() - t1 < 30000) { sl = (await I('tasks:get', { projectId: ids.A })).list; if (sl.status === 'done') break; await T.sleep(200); }
+  out.push(T.ok('S12: the list still finishes', sl.status === 'done', sl.status));
+  const warn = await T.until(() => T.qa('[data-testid=task-warning]'), 5000);
+  out.push(T.ok('S12: the note is on that task only', warn && warn.length === 1 && /claude-sonnet-5-5/.test(warn[0].textContent) && /Swapped model/.test(warn[0].closest('[data-testid=task-row]').textContent), warn ? warn.map(w => w.textContent).join(' | ') : 'none'));
+  await I('tasks:clear', { projectId: ids.A, which: 'all' });
+  await I('tasks:plan', { projectId: ids.A, prompt: '[plan] [swapmodel] plan with a swap', ...ids.M });
+  const pw = await T.until(() => T.q('[data-testid=tasks-plan-warning]'), 20000);
+  out.push(T.ok('S12: a plan run notes the swap too', !!pw && /claude-sonnet-5-5/.test(pw.textContent), pw ? pw.textContent : 'none'));
+  for (let i = 0; i < 60 && ((await I('run:list', {})).runs || []).length; i++) await T.sleep(200);
+  await I('tasks:clear', { projectId: ids.A, which: 'all' });
   // S11: a removed project. Its list is gone with it and nothing crashes.
   await I('tasks:add', { projectId: ids.D, title: 'Orphan', prompt: 'x' });
   const rm = await I('projects:remove', { id: ids.D });

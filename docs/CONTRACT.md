@@ -165,8 +165,12 @@ Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ o
 - Events: `tasks:changed { projectId, list }`; `tasks:run { projectId, taskId?, plan?, runId, chatKey, sessionPath, title, prompt, parent,
   cwd, provider, model, reasoning, mode }` (the window shows that chat and follows its output). `run:exit` has `queue: true` for these runs
   (the window then does not start its own automatic checks). `store.onRunEnd(fn)` gives services every run end
-  `{ runId, chatKey, code, stopped, sessionPath, stderr, error }`; `startRun(o, internal)` takes `internal` only from the main process
+  `{ runId, chatKey, code, stopped, sessionPath, stderr, error, modelSwap }`; `startRun(o, internal)` takes `internal` only from the main process
   (`run:start` from the window never passes it).
+- Model swap: zot runs a model it does not know with its default and says so only on stderr (`model "X" is not in the active
+  catalogue; using "Y" instead`). Store sees that line once per run: `run:model { runId, chatKey, asked, used, text }` (a toast),
+  `modelSwap { asked, used }` on `run:exit` and on run end. Task lists keep it as `task.warning` / `plan.warning` (shown in the panel,
+  not a failure; cleared when the task runs again).
 
 ### app (electron/main.cjs)
 - `app:info`, `app:pickFolder` `{ start?, title? }` -> `{ ok, path | null }`, `shell:openPath` `{ path }`, `shell:showItem` `{ path }`, `shell:openExternal` `{ url }`, `shell:openTerminal` `{ cwd }`, `shell:openEditor` `{ cwd?, file? }` (VS Code), `preview:lab` `{ ...params }` opens the Preview Lab window at `#lab?<params>`

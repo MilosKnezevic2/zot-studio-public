@@ -243,7 +243,8 @@
 .task-title { flex: 1; min-width: 0; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-row.st-done .task-title, .task-row.st-skipped .task-title { color: var(--muted); }
 .task-n { color: var(--muted); font-variant-numeric: tabular-nums; }
-.task-err { font-size: 12px; padding: 0 6px 6px 48px; overflow-wrap: anywhere; }
+.task-err, .task-warn { font-size: 12px; padding: 0 6px 6px 48px; overflow-wrap: anywhere; }
+.task-warn, .tasks-note.warn { color: var(--warn); }
 .task-edit { display: flex; flex-direction: column; gap: 6px; padding: 4px 6px 8px 48px; }
 .task-add { padding-left: 0; }
 .tasks-foot { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }

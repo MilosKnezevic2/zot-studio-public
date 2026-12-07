@@ -271,6 +271,8 @@ process.stdin.on('end', async () => {
   out({ type: 'turn_start', step: 1 });
   out({ type: 'user_message', content: [{ type: 'text', text: prompt }], time: now() });
   if (/\[garbage\]/.test(ask)) process.stdout.write('this is not json {{{\n\n{"type":"unknown_future_event","x":1}\n');
+  // [swapmodel]: zot does not know the asked model and uses its default, as the real zot does (stderr only, in two pieces).
+  if (/\[swapmodel\]/.test(ask)) { process.stderr.write(`zot: model "${flag('--model') || 'x'}" is not in the active catalogue; using "claude-sonnet-`); await sleep(60); process.stderr.write('5-5" instead. Pick a different model with --model or /model.\n'); }
   if (/\[fail\]/.test(ask)) { process.stderr.write('error: 401 unauthorized: please login again\n'); out({ type: 'turn_end', stop: 'error', error: '401 unauthorized: please login again' }); out({ type: 'done' }); return process.exit(1); }
   // [plan]: the plan run of a task list calls propose_tasks the way Studio's extension does (one POST to the bridge),
   // with three tasks [plan-task 1..3]. Only when Studio started it as a plan run (ZOT_STUDIO_PLAN=1 and the bridge env).

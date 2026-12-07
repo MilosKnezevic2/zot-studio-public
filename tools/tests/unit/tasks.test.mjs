@@ -288,6 +288,28 @@ await test('run: Continue pressed right after Stop, before zot has ended, runs t
   await finish(0); await finish(0);
   eq(list().status, 'done');
 });
+await test('run: a model zot swapped is noted on the task and the plan, the list goes on', async () => {
+  fresh();
+  await add('A'); await add('B');
+  await H['tasks:start'](sel); await tick();
+  await finish(0, { modelSwap: { asked: 'claude-haiku-4-5', used: 'claude-sonnet-5-5' } });
+  const t = list().tasks[0];
+  eq(t.status, 'done', 'not a failure'); eq(list().status, 'running', 'the list goes on');
+  ok(/claude-sonnet-5-5/.test(t.warning || '') && /claude-haiku-4-5/.test(t.warning), t.warning);
+  await finish(0);
+  eq(list().tasks[1].warning || '', '', 'only where it happened');
+  // Kept across a restart (stored shape), cleared when the task runs again.
+  T.recover(); ok(/claude-sonnet-5-5/.test(list().tasks[0].warning || ''), 'kept');
+  await H['tasks:update']({ projectId: 'p1', id: t.id, patch: { status: 'pending' } });
+  await H['tasks:start'](sel); await tick();
+  eq(list().tasks[0].warning || '', '', 'cleared on a new run');
+  // The plan run too.
+  fresh();
+  const r = await H['tasks:plan']({ ...sel, prompt: 'Plan it' }); await tick();
+  T.planReceived(r.runId, { tasks: [{ title: 'One', prompt: 'x' }] });
+  await T.runEnded({ runId: r.runId, chatKey: r.chatKey, code: 0, sessionPath: null, modelSwap: { asked: 'claude-haiku-4-5', used: 'claude-sonnet-5-5' } }); await tick();
+  eq(list().plan.status, 'ready'); ok(/claude-sonnet-5-5/.test(list().plan.warning || ''), list().plan.warning);
+});
 await test('run: a task failing while the list is paused stops the list', async () => {
   fresh();
   await add('A'); await add('B');

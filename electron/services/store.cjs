@@ -930,7 +930,7 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token, int
     if (buf.length > 64 * 1024 * 1024) buf = ''; // a runaway line must not eat memory
   });
   proc.stderr.setEncoding('utf8');
-  proc.stderr.on('data', d => { stderr = (stderr + d).slice(-20000); push({ type: 'stderr', text: String(d).slice(0, 4000) }); });
+  proc.stderr.on('data', d => { stderr = (stderr + d).slice(-20000); push({ type: 'stderr', text: String(d).slice(0, 4000) }); watchModelSwap(r, stderr); });
   proc.stdin.on('error', () => {});
   proc.on('error', e => { spawnError = e; });
   proc.on('close', async code => {
@@ -947,10 +947,10 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token, int
     ctx.emit('run:exit', {
       runId, chatKey, code: spawnError ? -1 : code, stopped: r.stopped, sessionPath, alias, zotMissing: !!missing,
       error: missing ? 'zot was not found on this computer.' : spawnError ? `zot could not be started: ${spawnError.message}` : '',
-      stderr: code ? stderr.slice(-3000) : '', ms: Date.now() - r.started, queue: r.queue,
+      stderr: code ? stderr.slice(-3000) : '', ms: Date.now() - r.started, queue: r.queue, modelSwap: r.modelSwap || null,
     });
     for (const fn of runEndListeners) {
-      try { Promise.resolve(fn({ runId, chatKey, code: spawnError ? -1 : code, stopped: r.stopped, sessionPath, stderr: code ? stderr.slice(-3000) : '', error: missing ? 'zot was not found on this computer.' : spawnError ? `zot could not be started: ${spawnError.message}` : '' })).catch(e => ctx.log('run end listener failed', e)); } catch (e) { ctx.log('run end listener failed', e); }
+      try { Promise.resolve(fn({ runId, chatKey, code: spawnError ? -1 : code, stopped: r.stopped, sessionPath, modelSwap: r.modelSwap || null, stderr: code ? stderr.slice(-3000) : '', error: missing ? 'zot was not found on this computer.' : spawnError ? `zot could not be started: ${spawnError.message}` : '' })).catch(e => ctx.log('run end listener failed', e)); } catch (e) { ctx.log('run end listener failed', e); }
     }
     ctx.emit('run:list', { runs: listRuns() });
     ctx.emit('chats:changed', {});
@@ -1028,6 +1028,17 @@ function budgets(r) {
   const ps = p && p.settings && typeof p.settings === 'object' ? p.settings : {};
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
   return { task: num(ps.budgetTask) || num(ctx.settings.get('budget.task', 0)), month: num(ps.budgetMonth), project: p };
+}
+// zot runs a model it does not know with its default model instead and says so only on its error output. Studio tells
+// the person once per run (the default can cost more than the model they chose).
+const SWAP = /model "([^"\r\n]{1,120})" is not in the active catalogue; using "([^"\r\n]{1,120})" instead/;
+function watchModelSwap(r, text) {
+  if (r.modelSwap) return;
+  const m = SWAP.exec(text);
+  if (!m) return;
+  r.modelSwap = { asked: m[1], used: m[2] };
+  const msg = `zot does not know the model ${m[1]} and used ${m[2]} instead. Choose a model from the list for this chat.`;
+  ctx.emit('run:model', { runId: r.runId, chatKey: r.chatKey, asked: m[1], used: m[2], text: msg });
 }
 function watchBudget(r, ev) {
   const cum = ev.cumulative && typeof ev.cumulative.cost_usd === 'number' ? ev.cumulative.cost_usd : null;

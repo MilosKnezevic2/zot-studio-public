@@ -209,6 +209,8 @@ export default function App() {
       on('review:progress', (p) => { if (p && p.chatKey) putAfter(p.chatKey, 'review', { running: true, steps: p.steps || 0, tool: p.tool || '' }); }),
       // A warning only: zot keeps working.
       on('run:budget', (p) => { if (p && p.text) toast(p.text); }),
+      // zot did not know the chosen model and runs with its default instead (it can cost more).
+      on('run:model', (p) => { if (p && p.text) toast(p.text, 12000); }),
       on('run:paused', (p) => { if (p && p.chatKey) dispatch({ type: 'chat/patch', key: p.chatKey, patch: (x) => (x.run ? { run: { ...x.run, paused: !!p.paused } } : {}) }); }),
     ];
     return () => offs.forEach(f => f());

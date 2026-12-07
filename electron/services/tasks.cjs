@@ -48,7 +48,7 @@ function cleanTask(t) {
     sessionPath: typeof t.sessionPath === 'string' ? t.sessionPath.slice(0, 1000) : null,
     runId: typeof t.runId === 'string' ? t.runId.slice(0, 80) : null,
     startedAt: Number.isFinite(t.startedAt) ? t.startedAt : null, endedAt: Number.isFinite(t.endedAt) ? t.endedAt : null,
-    error: str(t.error, 2000), checks: isObj(t.checks) ? { passed: !!t.checks.passed, failed: Array.isArray(t.checks.failed) ? t.checks.failed.filter(x => typeof x === 'string').slice(0, 20) : [] } : null,
+    error: str(t.error, 2000), warning: str(t.warning, 500), checks: isObj(t.checks) ? { passed: !!t.checks.passed, failed: Array.isArray(t.checks.failed) ? t.checks.failed.filter(x => typeof x === 'string').slice(0, 20) : [] } : null,
   };
 }
 function cleanList(l, projectId) {
@@ -56,7 +56,7 @@ function cleanList(l, projectId) {
   const tasks = (Array.isArray(l.tasks) ? l.tasks : []).map(cleanTask).filter(Boolean).slice(0, LIMIT);
   const ids = new Set();
   for (const t of tasks) { if (ids.has(t.id)) t.id = uid(); ids.add(t.id); }
-  const plan = isObj(l.plan) ? { status: ['running', 'ready', 'failed'].includes(l.plan.status) ? l.plan.status : 'failed', runId: typeof l.plan.runId === 'string' ? l.plan.runId : null, chatKey: typeof l.plan.chatKey === 'string' ? l.plan.chatKey : null, prompt: str(l.plan.prompt, PROMPT), error: str(l.plan.error, 2000), count: Number.isInteger(l.plan.count) ? l.plan.count : 0 } : null;
+  const plan = isObj(l.plan) ? { status: ['running', 'ready', 'failed'].includes(l.plan.status) ? l.plan.status : 'failed', runId: typeof l.plan.runId === 'string' ? l.plan.runId : null, chatKey: typeof l.plan.chatKey === 'string' ? l.plan.chatKey : null, prompt: str(l.plan.prompt, PROMPT), error: str(l.plan.error, 2000), warning: str(l.plan.warning, 500), count: Number.isInteger(l.plan.count) ? l.plan.count : 0 } : null;
   return {
     id: typeof l.id === 'string' ? l.id.slice(0, 40) : uid(), projectId,
     mode: MODES.includes(l.mode) ? l.mode : 'separate', status: LIST_STATUS.includes(l.status) ? l.status : 'idle',
@@ -218,7 +218,7 @@ async function next(l) {
   const chatKey = single ? l.chatKey : 'new:' + uid();
   const parent = l.mode === 'separate' && l.planChatKey && l.planChatKey.endsWith('.jsonl') ? l.planChatKey : null;
   const prompt = taskPrompt(l, t);
-  Object.assign(t, { status: 'running', runId, chatKey, sessionPath: single ? l.chatKey : null, startedAt: Date.now(), endedAt: null, error: '', checks: null });
+  Object.assign(t, { status: 'running', runId, chatKey, sessionPath: single ? l.chatKey : null, startedAt: Date.now(), endedAt: null, error: '', warning: '', checks: null });
   delete t.skipping; delete t.stopping;
   l.current = t.id; l.status = 'running';
   changed(l);
@@ -330,10 +330,16 @@ async function runEnded(info) {
   for (const [l, t] of ended) await taskEnded(l, t, info);
   if (ended.length) await wake();
 }
+// zot used another model than the list's (it did not know it): kept on the task so the person sees it in the panel.
+function swapNote(info) {
+  const m = isObj(info.modelSwap) ? info.modelSwap : null;
+  return m && typeof m.asked === 'string' && typeof m.used === 'string' ? str(`zot does not know ${m.asked} and used ${m.used} instead. Choose another model for this list.`, 500) : '';
+}
 async function taskEnded(l, t, info) {
   const sp = typeof info.sessionPath === 'string' && info.sessionPath ? info.sessionPath : null;
   if (sp) { t.sessionPath = sp; t.chatKey = sp; setChatTitle(sp, chatTitle(l, t), l.mode === 'separate' && l.planChatKey && l.planChatKey.endsWith('.jsonl') ? l.planChatKey : null); if (l.mode === 'single' && !l.chatKey) l.chatKey = sp; }
   t.endedAt = Date.now();
+  t.warning = swapNote(info);
   const skip = t.skipping, stop = t.stopping;
   delete t.skipping; delete t.stopping;
   if (skip) t.status = 'skipped';
@@ -425,6 +431,7 @@ function planReceived(runId, m) {
   return { ok: true, count: l.plan.count, text: `Received ${l.plan.count} task${l.plan.count === 1 ? '' : 's'}${add.length > room ? ` (${add.length - room} did not fit)` : ''}. The person reviews them now. Stop here and do not do the tasks.` };
 }
 function planEnded(l, info) {
+  l.plan.warning = swapNote(info);
   const sp = typeof info.sessionPath === 'string' && info.sessionPath ? info.sessionPath : null;
   // Only a plan that delivered tasks becomes the chat its tasks hang under in the sidebar.
   if (sp) { l.plan.chatKey = sp; if (l.plan.status === 'ready') l.planChatKey = sp; setChatTitle(sp, `Plan: ${l.plan.prompt.replace(/\s+/g, ' ')}`.slice(0, 120)); }

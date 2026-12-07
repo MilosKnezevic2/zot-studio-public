@@ -11,7 +11,7 @@ A Windows desktop app for the [zot](https://zot.sh) coding agent. Zot Studio is 
 - **Preview**: the real page from the dev server at the widths of your devices, a list of problems per page and width, and the Preview Lab in its own window.
 - **Awareness**: every message carries a short `<studio-context>` block, so zot knows what changed outside the chat, what you see in the Preview, and what other chats did. A zot extension stops zot from overwriting a file someone changed after zot last read it.
 - **Task lists**: a list of jobs per project that zot works through one at a time. Write the tasks yourself or let zot plan them (see below).
-- **Costs and control**: pause and resume a running task, budget warnings, cost per chat and project.
+- **Costs and control**: pause and resume a running task, budget warnings, cost per chat and project, a warning when zot runs another model than the one chosen.
 - **Settings**: sign-in to AI providers, models, skills, MCP servers, tools, rules (AGENTS.md), quality checks, Git safety, backup and restore.
 
 Chats are plain zot sessions in `%LOCALAPPDATA%\zot\sessions`, so you can also continue them from a terminal.

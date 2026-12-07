@@ -69,6 +69,7 @@ function TaskRow({ t, n, list, busy, onOpenChat, toast, drag }) {
         {!running && <button className="ibtn xs danger" title="Remove this task" data-testid="task-remove" onClick={() => act('tasks:remove', { projectId: list.projectId, id: t.id }, toast)}><I i={Trash2} s={13} /></button>}
       </div>
       {t.error && t.status === 'failed' && <div className="task-err small">{t.error}</div>}
+      {t.warning && <div className="task-warn small" data-testid="task-warning">{t.warning}</div>}
       {open && !running && (
         <div className="task-edit">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} aria-label="Task title" data-testid="task-edit-title" />
@@ -140,6 +141,9 @@ export function TasksPanel({ project, list, sel, toast, onOpenChat, onClose }) {
           )}
           {list.plan && list.plan.status === 'ready' && list.plan.count > 0 && !busy && list.status !== 'done' && (
             <div className="tasks-note ok" data-testid="tasks-plan-state" data-state="ready">zot proposed {list.plan.count} task{list.plan.count === 1 ? '' : 's'}. Check them, change what you want, then press Start.</div>
+          )}
+          {list.plan && list.plan.warning && list.plan.status !== 'running' && (
+            <div className="tasks-note warn" data-testid="tasks-plan-warning">{list.plan.warning}</div>
           )}
           {list.plan && list.plan.status === 'failed' && (
             <div className="tasks-note bad" data-testid="tasks-plan-state" data-state="failed">{list.plan.error} {list.plan.prompt && <button className="link" onClick={() => setPlan(list.plan.prompt)}>Try again</button>}</div>
