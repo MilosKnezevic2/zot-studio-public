@@ -251,7 +251,9 @@ const MAX_APP_SCAN = 300;
 function appEntry(sub, d) {
   return { sub, cmd: d.cmd || '', framework: d.framework || '', defaultPort: d.defaultPort || null, builtin: !!d.builtin, subdir: d.subdir || '' };
 }
-function listAppsSync(cwd) {
+// `extra`: folders inside the project the person chose by hand (relative, '/'-separated). They are listed after the
+// ones found by the scan, also when they lie deeper than it looks; one that is gone or holds no site is left out.
+function listAppsSync(cwd, extra) {
   if (typeof cwd !== 'string' || !cwd.trim()) return fail('No project folder was given.');
   const root = path.resolve(cwd);
   if (!isDir(root)) return fail('The project folder does not exist: ' + root);
@@ -279,10 +281,19 @@ function listAppsSync(cwd) {
     }
   };
   visit('', 0);
+  for (const x of Array.isArray(extra) ? extra.slice(0, MAX_APPS) : []) {
+    const sub = typeof x === 'string' ? x.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
+    if (!sub || sub.length > 300 || /^[a-z]:/i.test(sub) || sub.split('/').some(y => !y || y === '.' || y === '..')) continue;
+    if (taken.has(sub.toLowerCase()) || apps.some(a => a.sub.toLowerCase() === sub.toLowerCase())) continue;
+    const dir = path.join(root, ...sub.split('/'));
+    if (!isDir(dir)) continue;
+    const d = detectSync(dir);
+    if (d.ok && d.found) apps.push(Object.assign(appEntry(sub, d), { chosen: true }));
+  }
   return { ok: true, apps };
 }
 async function apps(payload) {
-  try { return listAppsSync(payload && payload.cwd); } catch (e) { return fail('Could not look through the project: ' + errText(e)); }
+  try { return listAppsSync(payload && payload.cwd, payload && payload.extra); } catch (e) { return fail('Could not look through the project: ' + errText(e)); }
 }
 
 // ---------------------------------------------------------------- ports: free check, owner, listing

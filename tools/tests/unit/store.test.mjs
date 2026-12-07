@@ -983,6 +983,33 @@ await test('S05 a generated site (tools in the folder, the pages in site/) is fo
   // A run that wrote nothing keeps the site.
   eq(await fixed.settleApp(a, true, Date.now() + 60000), 'gen', 'no files in the run: unchanged');
 });
+await test('S06 a site folder chosen by hand is listed, even deeper than the scan looks; bad choices are refused', async () => {
+  reset();
+  const root = siteFolder('s06');
+  mkdir(root, 'clients', 'deep');
+  fs.writeFileSync(path.join(root, 'clients', 'deep', 'index.html'), '<h1>deep</h1>');
+  mkdir(root, 'clients', 'empty');
+  eq(devsvc.listAppsSync(root).apps.map(a => a.sub).includes('clients/deep'), false, 'two levels down is not scanned');
+  eq(devsvc.listAppsSync(root, ['clients/deep']).apps.map(a => a.sub), ['', 'apps/admin', 'plain', 'second', 'clients/deep'], 'chosen folder listed last');
+  eq(devsvc.listAppsSync(root, ['second', 'clients/empty', '../x', 'C:/x', 'gone', 5, null]).apps.map(a => a.sub), ['', 'apps/admin', 'plain', 'second'], 'duplicates, empty, outside and missing folders are left out');
+  eq((await devsvc.apps({ cwd: root, extra: ['clients/deep'] })).apps.length, 5, 'dev:apps takes the chosen folders');
+  state.projects.push({ id: 'p-s06', name: 's06', path: root, hue: 1, dev: null });
+  let r = await fixed.updateProject({ id: 'p-s06', patch: { addApp: path.join(root, 'clients', 'deep') } });
+  ok(r.ok, 'added: ' + r.error);
+  eq([r.project.appDirs, r.sub], [['clients/deep'], 'clients/deep'], 'saved relative to the project');
+  r = await fixed.updateProject({ id: 'p-s06', patch: { addApp: path.join(root, 'clients', 'deep') + path.sep } });
+  eq(r.project.appDirs, ['clients/deep'], 'not added twice');
+  r = await fixed.updateProject({ id: 'p-s06', patch: { addApp: path.join(root, 'clients', 'empty') } });
+  ok(!r.ok && /no site/i.test(r.error), 'a folder without a site is refused: ' + r.error);
+  r = await fixed.updateProject({ id: 'p-s06', patch: { addApp: path.join(work, 's01') } });
+  ok(!r.ok && /inside the project/.test(r.error), 'outside the project is refused: ' + r.error);
+  r = await fixed.updateProject({ id: 'p-s06', patch: { addApp: root } });
+  ok(!r.ok, 'the project folder itself is refused');
+  r = await fixed.updateProject({ id: 'p-s06', patch: { addApp: 'clients/deep' } });
+  ok(!r.ok, 'a relative path is refused');
+  r = await fixed.updateProject({ id: 'p-s06', patch: { removeApp: 'clients/deep' } });
+  ok(r.ok, 'removed'); eq(r.project.appDirs, [], 'list empty again');
+});
 await test('S04 a run in a project whose only site is in a subfolder still gets the quality goals', async () => {
   reset();
   const root = mkdir(work, 's04');

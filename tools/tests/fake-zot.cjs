@@ -257,6 +257,15 @@ process.stdin.on('end', async () => {
   let mkSubFile = null;
   if (mkGen) { try { const d = safeP(path.join(cwd, mkGen[1])); fs.mkdirSync(path.join(d, 'site'), { recursive: true }); fs.mkdirSync(path.join(d, 'tools'), { recursive: true }); fs.writeFileSync(path.join(d, 'package.json'), '{"name":"gen","private":true,"dependencies":{"sharp":"1"}}'); fs.writeFileSync(path.join(d, 'site', 'index.html'), `<!doctype html><title>${mkGen[1]}</title><h1>Generated ${mkGen[1]}</h1>\n`); mkSubFile = path.join(d, 'tools', 'build.mjs'); fs.writeFileSync(mkSubFile, '// build\n'); } catch { mkSubFile = null; } }
   else if (mkSub) { try { mkSubFile = safeP(path.join(cwd, mkSub[1], 'index.html')); fs.mkdirSync(path.dirname(mkSubFile), { recursive: true }); fs.writeFileSync(mkSubFile, `<!doctype html><title>${mkSub[1]}</title><h1>Site ${mkSub[1]}</h1>\n`); } catch { mkSubFile = null; } }
+  // [mklater:NAME:MS]: a site (NAME/index.html, NAME may hold '/') that appears MS ms after this run ended, written by
+  // another process: as if the person, another program or another tool made it. Only inside the test folder.
+  for (const m of ask.matchAll(/\[mklater:([\w-]{1,40}(?:\/[\w-]{1,40}){0,3}):(\d{1,5})\]/g)) {
+    try {
+      const f = safeP(path.join(cwd, ...m[1].split('/'), 'index.html'));
+      const code = `setTimeout(()=>{const fs=require('fs');fs.mkdirSync(${JSON.stringify(path.dirname(f))},{recursive:true});fs.writeFileSync(${JSON.stringify(f)},'<!doctype html><title>later</title><h1>Made later</h1>\\n')},${+m[2]})`;
+      require('child_process').spawn(process.execPath, ['-e', code], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }).unref();
+    } catch { /* reported by the test */ }
+  }
   let file = flag('--session');
   const alias = flag('-s') || flag('--session-name');
   if (!file) {

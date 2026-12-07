@@ -85,8 +85,17 @@ function record(rec, rel) {
     note(rec, rel);
   });
 }
+// A package.json or index.html written or removed in a project may be a new site (or one gone): the window looks
+// through the project again. One message per project for a burst of such files.
+const SITE_FILE = /(^|[\\/])(package\.json|index\.html)$/i;
+function siteFileChanged(rec) {
+  if (rec.sitesTimer) return;
+  rec.sitesTimer = setTimeout(() => { rec.sitesTimer = null; try { if (ctx && ctx.emit) ctx.emit('projects:sitesChanged', { path: rec.dir }); } catch { /* no window */ } }, 600);
+  if (rec.sitesTimer.unref) rec.sitesTimer.unref();
+}
 function note(rec, rel) {
   const now = Date.now();
+  if (rec.kind === 'project' && SITE_FILE.test(rel)) siteFileChanged(rec);
   // A burst (npm install, a build into a folder that is not ignored) is counted, not listed file by file.
   if (now - rec.floodAt > 60000) { rec.floodAt = now; rec.flood = 0; }
   if (++rec.flood > 3000) { rec.floodCount = (rec.floodCount || 0) + 1; rec.floodLast = now; return; }

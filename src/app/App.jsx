@@ -244,12 +244,27 @@ export default function App() {
   const asked = useRef(new Set());
   const projPath = project ? project.path : '';
   const loadApps = useCallback(async (p) => {
-    if (!p) return;
-    const r = await api('dev:apps', { cwd: p.path });
-    setAppsOf(m => ({ ...m, [p.id]: r && r.ok ? r.apps || [] : [] }));
+    if (!p || p.missing) return;
+    const r = await api('dev:apps', { cwd: p.path, extra: p.appDirs || [] });
+    // A failed look (folder briefly locked) keeps the list that was there.
+    if (r && r.ok) setAppsOf(m => ({ ...m, [p.id]: r.apps || [] }));
   }, []);
-  // Looked at again when a run ends (zot may just have made a new site) and when the project changes.
-  useEffect(() => { if (project && !project.missing) loadApps(project); }, [pid, projPath, runs.length, loadApps]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Looked at again when the project changes, when any run ends (zot may just have made a new site), when a
+  // package.json or index.html appears in the project (made by anyone), and each time the dev server panel opens.
+  const appDirsKey = project ? (project.appDirs || []).join('|') : '';
+  useEffect(() => { if (project) loadApps(project); }, [pid, projPath, appDirsKey, runs.length, loadApps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projectNow = useRef(null); projectNow.current = project;
+  const refreshApps = useCallback(() => loadApps(projectNow.current), [loadApps]);
+  useEffect(() => {
+    const offs = [
+      on('run:exit', () => setTimeout(refreshApps, 300)),
+      on('projects:sitesChanged', (p) => {
+        const cur = projectNow.current;
+        if (cur && p && typeof p.path === 'string' && p.path.replace(/[\\/]+$/, '').toLowerCase() === cur.path.replace(/[\\/]+$/, '').toLowerCase()) refreshApps();
+      }),
+    ];
+    return () => offs.forEach(f => f());
+  }, [refreshApps]);
   const apps = useMemo(() => {
     const list = (project && appsOf[project.id]) || [];
     // A dev setup saved for the project folder counts even when its command was typed by hand.
@@ -288,6 +303,24 @@ export default function App() {
       api('chats:setMeta', { key, patch: { app: sub } });
     } else setProbeTick(n => n + 1);
   }, [project, chat]);
+  // A site folder the scan does not find, chosen by hand. It stays in the list of this project.
+  const chooseApp = useCallback(async () => {
+    const p = projectNow.current;
+    if (!p) return;
+    const f = await api('app:pickFolder', { start: p.path, title: 'Choose the site folder' });
+    if (!f || !f.ok || !f.path) return;
+    const r = await api('projects:update', { id: p.id, patch: { addApp: f.path } });
+    if (!r || !r.ok) { toast((r && r.error) || 'That folder could not be added.'); return; }
+    await loadApps(r.project);
+    pickApp(r.sub);
+  }, [loadApps, pickApp, toast]);
+  const removeApp = useCallback(async (sub) => {
+    const p = projectNow.current;
+    if (!p || !sub) return;
+    const r = await api('projects:update', { id: p.id, patch: { removeApp: sub } });
+    if (!r || !r.ok) { toast((r && r.error) || 'That folder could not be removed.'); return; }
+    await loadApps(r.project);
+  }, [loadApps, toast]);
   // The site of an open chat is also what a new chat in the same project starts with.
   useEffect(() => { if (project && chat && app) store.set('zs.app.' + project.id, app.sub); }, [project, chat, app]);
   const hasWeb = !!site;
@@ -727,7 +760,7 @@ export default function App() {
         <ErrorBoundary name="The status bar">
           <Probe id="status" />
           <StatusBar project={project} git={git} toast={toast} onOpenPanel={(n) => openPanel(n)} onSetupRepo={() => project && setNewProject({ attach: project })} onAttachFolder={() => setNewProject(true)}
-            devSlot={hasWeb ? <DevPill project={site} dev={dev} toast={toast} apps={apps} app={app ? app.sub : ''} onPickApp={pickApp} /> : null} />
+            devSlot={hasWeb ? <DevPill project={site} dev={dev} toast={toast} apps={apps} app={app ? app.sub : ''} onPickApp={pickApp} onOpen={refreshApps} onChooseApp={chooseApp} onRemoveApp={removeApp} /> : null} />
         </ErrorBoundary>
       </main>
 

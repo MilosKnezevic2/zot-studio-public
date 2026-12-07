@@ -44,6 +44,30 @@ const alerts = () => emitted.filter(e => e.ch === 'awareness:alert').map(e => e.
 let runN = 0;
 const run = (cwd, prompt, extra) => { const r = { runId: 'r' + (++runN), chatKey: 'c' + runN, cwd, prompt, started: Date.now(), ...extra }; A.runStarted(r); return r; };
 
+/* ------------------------------------------------------------------ a new site appears in a project */
+await test('sites: a new package.json or index.html in a project tells the window to look again; other files do not', async () => {
+  const rec = { dir: P('alpha'), kind: 'project', label: 'Alpha', events: new Map(), flood: 0, floodAt: 0, since: Date.now() - 1000 };
+  const seen = () => emitted.filter(e => e.ch === 'projects:sitesChanged');
+  fs.writeFileSync(P('alpha', 'src', 'app.js'), 'x');
+  A.record(rec, path.join('src', 'app.js'));
+  await new Promise(r => setTimeout(r, 1200));
+  eq(seen().length, 0, 'an ordinary file');
+  fs.mkdirSync(P('alpha', 'shop'), { recursive: true });
+  fs.writeFileSync(P('alpha', 'shop', 'package.json'), '{}');
+  fs.writeFileSync(P('alpha', 'shop', 'index.html'), '<h1>x</h1>');
+  A.record(rec, path.join('shop', 'package.json'));
+  A.record(rec, path.join('shop', 'index.html'));
+  ok(await until(() => seen().length), 'told');
+  await new Promise(r => setTimeout(r, 1200));
+  eq(seen().length, 1, 'once for a burst');
+  eq(seen()[0].p.path, P('alpha'), 'with the project folder');
+  const personal = { ...rec, kind: 'personal', events: new Map() };
+  fs.writeFileSync(P('alpha', 'shop', 'index.html'), '<h1>y</h1>');
+  A.record(personal, path.join('shop', 'index.html'));
+  await new Promise(r => setTimeout(r, 1200));
+  eq(seen().length, 1, 'not for Desktop or Downloads');
+});
+
 /* ------------------------------------------------------------------ unsafeToWatch */
 await test('unsafeToWatch: drive roots', () => {
   const root = path.parse(process.cwd()).root; // C:\ on Windows

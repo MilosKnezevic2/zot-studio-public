@@ -71,7 +71,7 @@ const runs = new Map(); // runId -> { proc, chatKey, pid, started, cwd, sessionP
 
 /* ================================================================ projects */
 function publicProject(p) {
-  return { id: p.id, name: p.name, path: p.path, hue: p.hue, archived: !!p.archived, archivedAt: p.archivedAt || null, createdAt: p.createdAt || null, dev: p.dev || null, apps: p.apps && typeof p.apps === 'object' ? p.apps : {}, settings: p.settings && typeof p.settings === 'object' ? p.settings : {}, missing: !!p.missing };
+  return { id: p.id, name: p.name, path: p.path, hue: p.hue, archived: !!p.archived, archivedAt: p.archivedAt || null, createdAt: p.createdAt || null, dev: p.dev || null, apps: p.apps && typeof p.apps === 'object' ? p.apps : {}, appDirs: Array.isArray(p.appDirs) ? p.appDirs.filter(x => typeof x === 'string') : [], settings: p.settings && typeof p.settings === 'object' ? p.settings : {}, missing: !!p.missing };
 }
 async function listProjects() {
   const s = st();
@@ -226,6 +226,25 @@ async function updateProject({ id, patch }) {
   else if (q.dev === null) { p.dev = null; p.devOff = true; }
   else if (q.dev && typeof q.dev === 'object') p.dev = devPatch(p.dev, q.dev);
   if (q.redetect) { p.dev = (await detectDev(p.path)) || p.dev; if (p.dev) p.devOff = false; }
+  // A site folder the scan does not find (deeper down, or named like build output), chosen by hand: an absolute path
+  // inside the project that holds something to run.
+  let added = '';
+  if (typeof q.addApp === 'string') {
+    if (!path.isAbsolute(q.addApp)) return { ok: false, error: 'Choose a folder.' };
+    const abs = path.resolve(q.addApp);
+    const sub = inside(abs, p.path) ? cleanSub(path.relative(p.path, abs)) : '';
+    if (!sub) return { ok: false, error: normAny(abs) === normAny(p.path) ? 'The project folder is already in the list.' : 'That folder is not inside the project.' };
+    let d = null;
+    try { d = await require('./devserver.cjs').detect({ cwd: abs }); } catch { d = null; }
+    if (!d || !d.ok || !d.found) return { ok: false, error: 'No site was found in that folder: ' + ((d && (d.reason || d.error)) || 'it has no package.json with a dev script and no index.html.') };
+    const list = Array.isArray(p.appDirs) ? p.appDirs.filter(x => typeof x === 'string') : [];
+    if (!list.some(x => x.toLowerCase() === sub.toLowerCase())) { if (list.length >= 24) return { ok: false, error: 'The list is full (24 folders).' }; list.push(sub); }
+    p.appDirs = list; added = sub;
+  }
+  if (typeof q.removeApp === 'string' && Array.isArray(p.appDirs)) {
+    const sub = cleanSub(q.removeApp).toLowerCase();
+    p.appDirs = p.appDirs.filter(x => typeof x === 'string' && x.toLowerCase() !== sub);
+  }
   if (q.settings !== undefined) {
     const r = projectSettingsPatch(p.settings, q.settings);
     if (!r.ok) return r;
@@ -233,7 +252,7 @@ async function updateProject({ id, patch }) {
   }
   ctx.saveState();
   ctx.emit('projects:changed', {});
-  return { ok: true, project: publicProject(p) };
+  return added ? { ok: true, project: publicProject(p), sub: added } : { ok: true, project: publicProject(p) };
 }
 // Settings of one project. Each key may be null: then the global setting is used again.
 const PROJECT_KEYS = {
@@ -297,7 +316,7 @@ function appOfFile(file, root, apps) {
 // `since` (ms): only files written from then on count (the run that just ended).
 async function guessApp(sessionPath, root, since) {
   let list;
-  try { list = require('./devserver.cjs').listAppsSync(root); } catch { return null; }
+  try { const pr = projectFor(root); list = require('./devserver.cjs').listAppsSync(root, pr && pr.appDirs); } catch { return null; }
   const apps = list && list.ok ? list.apps : [];
   if (!apps.length) return null;
   if (apps.length === 1) return apps[0].sub;

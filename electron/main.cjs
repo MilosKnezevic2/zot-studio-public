@@ -47,6 +47,7 @@ const z = require('./zot.cjs');
 
 const MOCKUP = process.argv.includes('--mockup') || process.env.ZOT_STUDIO_MOCKUP === '1';
 const TESTING = !!process.env.ZOT_STUDIO_SHOT;
+let testNextFolder = null; // tests only: what the next folder dialog returns (test:nextFolder)
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || '';
 
 // Automated runs get their own profile, so they can never touch (or be confused by) a person's real data.
@@ -844,7 +845,7 @@ function registerApp() {
     return ok ? { ok: true } : { ok: false, error: 'Could not open a terminal. Install zot from https://www.zot.sh and try again.' };
   });
   handle('app:pickFolder', async ({ start, title }) => {
-    if (TESTING) return { ok: true, path: process.env.ZOT_STUDIO_TEST_FOLDER || null };
+    if (TESTING) { const next = testNextFolder; testNextFolder = null; return { ok: true, path: next || process.env.ZOT_STUDIO_TEST_FOLDER || null }; }
     const r = await dialog.showOpenDialog(win, { title: title || 'Choose a folder', properties: ['openDirectory', 'createDirectory'], defaultPath: typeof start === 'string' && start ? start : undefined });
     return { ok: true, path: r.canceled ? null : r.filePaths[0] };
   });
@@ -907,6 +908,13 @@ function registerApp() {
     return { ok: true };
   });
   handle('test:channels', () => ({ ok: true, channels: [...handlers.keys()].sort() }));
+  // The folder the next folder dialog "chooses": only one inside the test folder.
+  handle('test:nextFolder', ({ path: p }) => {
+    const root = process.env.ZOT_STUDIO_TEST_FOLDER;
+    if (!root || typeof p !== 'string' || !path.resolve(p).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep)) return { ok: false, error: 'Only inside the test folder.' };
+    testNextFolder = path.resolve(p);
+    return { ok: true };
+  });
   handle('test:probe', () => {
     const polluted = [Object.prototype, Array.prototype, Function.prototype, String.prototype].some(p => Object.getOwnPropertyNames(p).some(k => /^(b5|polluted|isAdmin|zsPwn)/i.test(k)));
     const m = process.memoryUsage();

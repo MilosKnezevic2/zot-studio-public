@@ -823,10 +823,15 @@ function fmtBusy(b) {
 }
 
 // The sites or apps of one project folder, when there is more than one: the dev server runs the chosen one.
-function AppPicker({ apps, app, onPick }) {
+function AppPicker({ apps, app, onPick, onChoose, onRemove }) {
   const list = arr(apps);
-  if (list.length < 2 || !onPick) return null;
+  if (!onPick) return null;
   const label = (a) => `${a.sub ? a.sub : 'Project folder'}${a.framework && FRAMEWORK_NAMES[a.framework] ? ` (${FRAMEWORK_NAMES[a.framework]})` : a.builtin || a.framework === 'static' ? ' (static)' : ''}`;
+  const cur = list.find(a => a.sub === str(app));
+  const choose = onChoose ? <button className="link" data-testid="dev-choose-app" onClick={onChoose}>Choose folder…</button> : null;
+  if (list.length < 2) {
+    return choose ? <div className="pvx-hint" style={{ padding: '8px 14px 0' }}>Is the site in another folder of this project? {choose}</div> : null;
+  }
   return (
     <div className="devp-row">
       <label className="devp-l" htmlFor="pvx-dev-app">Site</label>
@@ -834,13 +839,16 @@ function AppPicker({ apps, app, onPick }) {
         <select id="pvx-dev-app" className="input mono" value={str(app)} onChange={e => onPick(e.target.value)}>
           {list.map(a => <option key={a.sub} value={a.sub}>{label(a)}</option>)}
         </select>
-        <span className="pvx-hint">This folder holds {list.length} sites or apps. This chat uses the one chosen here.</span>
+        <span className="pvx-hint">This folder holds {list.length} sites or apps. This chat uses the one chosen here.
+          {choose && <> Missing one? {choose}</>}
+          {cur && cur.chosen && onRemove && <> <button className="link" data-testid="dev-remove-app" onClick={() => onRemove(cur.sub)}>Remove from list</button></>}
+        </span>
       </div>
     </div>
   );
 }
 
-export function DevServerPanel({ project, dev, toast, onClose, apps, app, onPickApp }) {
+export function DevServerPanel({ project, dev, toast, onClose, apps, app, onPickApp, onChooseApp, onRemoveApp }) {
   const st = dev.status || STOPPED;
   const det = dev.detect || {};
   const saved = project.dev || {};
@@ -964,7 +972,7 @@ export function DevServerPanel({ project, dev, toast, onClose, apps, app, onPick
         <button className="ibtn sm" onClick={onClose} title="Close"><I i={X} s={14} /></button>
       </div>
 
-      <AppPicker apps={apps} app={app} onPick={onPickApp} />
+      <AppPicker apps={apps} app={app} onPick={onPickApp} onChoose={onChooseApp} onRemove={onRemoveApp} />
 
       {needsInstall && (
         <div className="pvx-install">
@@ -1099,7 +1107,7 @@ export function DevServerPanel({ project, dev, toast, onClose, apps, app, onPick
   );
 }
 
-export function DevPill({ project, dev, toast, apps, app, onPickApp }) {
+export function DevPill({ project, dev, toast, apps, app, onPickApp, onOpen, onChooseApp, onRemoveApp }) {
   const [anchor, setAnchor] = useState(null);
   const close = useCallback(() => setAnchor(null), []);
   // Switching between the sites of one project keeps the panel open; another project closes it.
@@ -1113,7 +1121,7 @@ export function DevPill({ project, dev, toast, apps, app, onPickApp }) {
   return (
     <>
       <button className={`sb sb-dev ${up ? 'on' : ''} ${anchor ? 'on' : ''}`} title={up ? `Dev server on ${host}` : 'Dev server'}
-        onClick={(e) => { const el = e.currentTarget; setAnchor(a => (a ? null : el)); }}>
+        onClick={(e) => { const el = e.currentTarget; if (!anchor && onOpen) onOpen(); setAnchor(a => (a ? null : el)); }}>
         {dev.starting || (st.running && !st.ready) ? <I i={LoaderCircle} s={12} className="spin" /> : <span className={`devdot ${up ? 'on' : ''}`} />}
         {up ? (
           <><span className="mono pvx-pill-t">{host}</span>{lanHost && <span className="sb-lan"><span className="sb-sep2">·</span><I i={Smartphone} s={12} /><span className="mono">{lanHost}</span></span>}</>
@@ -1121,7 +1129,7 @@ export function DevPill({ project, dev, toast, apps, app, onPickApp }) {
       </button>
       {anchor && (
         <Pop anchor={anchor} onClose={close} place="top" align="end" width={440} className="pop-flush">
-          <DevServerPanel key={String(project.id)} project={project} dev={dev} toast={toast} onClose={close} apps={apps} app={app} onPickApp={onPickApp} />
+          <DevServerPanel key={String(project.id)} project={project} dev={dev} toast={toast} onClose={close} apps={apps} app={app} onPickApp={onPickApp} onChooseApp={onChooseApp} onRemoveApp={onRemoveApp} />
         </Pop>
       )}
     </>

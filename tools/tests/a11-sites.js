@@ -137,3 +137,48 @@
   out.push(T.health('generated site'));
   return out.join('\n');
 })()
+// ---
+(async () => {
+  const out = [];
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await T.sleep(300);
+  const opts = () => { const s = T.q('#pvx-dev-app'); return s ? [...s.options].map(o => o.value) : []; };
+  // A site made after the run, by another program (not by zot): it shows up in the open panel by itself.
+  T.click(T.qa('.pgroup .node-more').find(b => b.title === 'New chat in this project' && b.closest('.pgroup').textContent.includes('work-a11-sites')));
+  await T.until(() => T.q('.composer textarea') && !T.qa('.amsg').length, 6000);
+  await T.sleep(300);
+  await window.__send('Plan the shop site [mklater:shop:4000] [mklater:clients/deep:200]');
+  await T.sleep(1000);
+  T.click(T.q('.sb-dev'));
+  await T.until(() => T.q('#pvx-dev-app'), 5000);
+  const before = opts();
+  out.push(T.ok('the shop site is not there yet', !before.includes('shop'), before.join(',')));
+  // the file watcher of the project tells the window: no click, no new run
+  let live = false;
+  for (let i = 0; i < 60 && !live; i++) { await T.sleep(250); live = opts().includes('shop'); }
+  out.push(T.ok('a site made outside Studio appears in the open panel', live, opts().join(',')));
+  out.push(T.ok('a site two folders down is not found by the scan', !opts().includes('clients/deep'), opts().join(',')));
+  // closed and opened again: the panel looks again (also without the watcher)
+  T.click(T.q('.sb-dev')); await T.sleep(300); T.click(T.q('.sb-dev'));
+  await T.until(() => T.q('#pvx-dev-app'), 5000);
+  out.push(T.ok('reopening keeps the list', opts().includes('shop'), opts().join(',')));
+  // Choose folder: a folder without a site is refused with a message, the deep one is added and chosen.
+  const folder = (await window.zot.invoke('app:pickFolder', {})).path;
+  const nf = await window.zot.invoke('test:nextFolder', { path: folder + '/clients' });
+  out.push(T.ok('test hook sets the folder', !!(nf && nf.ok), JSON.stringify(nf) + ' ' + folder));
+  T.click(await T.until(() => T.q('[data-testid="dev-choose-app"]'), 4000));
+  const refused = await T.until(() => [...document.querySelectorAll('.toast')].some(t => /No site was found/.test(t.textContent)), 4000);
+  out.push(T.ok('a folder without a site is refused', !!refused, [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')));
+  await window.zot.invoke('test:nextFolder', { path: folder + '/clients/deep' });
+  T.click(T.q('[data-testid="dev-choose-app"]'));
+  const added = await T.until(() => opts().includes('clients/deep') && T.q('#pvx-dev-app').value === 'clients/deep', 5000);
+  out.push(T.ok('the chosen folder is listed and picked', !!added, opts().join(',') + ' -> ' + (T.q('#pvx-dev-app') || {}).value));
+  const pl = await window.zot.invoke('projects:list', {});
+  const proj = (pl.projects || []).find(p => p.id === window.__p.id);
+  out.push(T.ok('it is saved with the project', !!proj && JSON.stringify(proj.appDirs) === '["clients/deep"]', JSON.stringify(proj && proj.appDirs)));
+  T.click(await T.until(() => T.q('[data-testid="dev-remove-app"]'), 4000));
+  const gone = await T.until(() => !opts().includes('clients/deep'), 5000);
+  out.push(T.ok('Remove from list takes it out again', !!gone, opts().join(',')));
+  out.push(T.health('sites found later'));
+  return out.join('\n');
+})()
