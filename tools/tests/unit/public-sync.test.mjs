@@ -11,6 +11,8 @@ const S = await import(pathToFileURL(path.join(here, '..', '..', 'public-sync.mj
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'zot-studio-test', 'pubsync-'));
 const g = (cwd, ...a) => { const r = spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8', windowsHide: true }); if (r.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
 const author = { name: 'Test Person', email: '1+test@users.noreply.github.com' };
+// Git identity variables (CI sets them, a person may too) must never replace the given author in the public history.
+Object.assign(process.env, { GIT_AUTHOR_NAME: 'Env Person', GIT_AUTHOR_EMAIL: 'private@example.com', GIT_COMMITTER_NAME: 'Env Person', GIT_COMMITTER_EMAIL: 'private@example.com' });
 const deny = [/acme-real-client/i, /users[\\/]+someone[\\/]/i];
 
 let pass = 0, total = 0; const failed = [];

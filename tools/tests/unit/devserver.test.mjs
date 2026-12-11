@@ -496,6 +496,20 @@ test('static server: files, MIME types, index, 404, no listing', async () => {
 });
 function mineOf(res, port) { const e = res.ports.find((x) => x.port === port); return e ? e.mine : null; }
 
+test('static server: a project opened by its 8.3 short path still serves its files', async () => {
+  // A folder like C:\Users\RUNNER~1 (GitHub's runners, old tools): the root and each file must be compared in the same form.
+  let short = '';
+  if (isWin) { try { short = execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'for %I in (.) do @echo %~sI'], { cwd: P.static, encoding: 'utf8', windowsHide: true }).trim(); } catch { /* no cmd */ } }
+  if (!short || short.toLowerCase() === P.static.toLowerCase()) { console.log('     (no 8.3 short name for the fixture folder here, skipped)'); return; }
+  const port = await freePort();
+  const r = await startOk({ id: 'static-short', cwd: short, port });
+  eq(r.ready, true);
+  const g = await get(port, '/'); eq(g.status, 200, 'index via ' + short); assert(g.body.includes('STATIC-HOME'), 'index');
+  eq((await get(port, '/sub/')).status, 200, 'folder index');
+  eq((await get(port, '/../secret.txt')).status, 404, 'still nothing outside');
+  await dev.stop({ id: 'static-short' });
+});
+
 test('ports(): returns fast when the system call hangs, caps and sorts', async () => {
   dev._setPortLister(() => new Promise(() => {}));
   let t0 = Date.now();

@@ -83,7 +83,10 @@ export function syncPublic({ src, remote, branch = 'main', message, author, deny
     git(tmp, ['add', '-A']);
     const files = git(tmp, ['status', '--porcelain']).stdout.split(/\r?\n/).filter(Boolean);
     if (files.length) {
-      git(tmp, ['-c', `user.name=${author.name}`, '-c', `user.email=${author.email}`, '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', message || 'Update']);
+      // GIT_AUTHOR_* / GIT_COMMITTER_* in the environment beat user.name and user.email: set them too, or a variable on
+      // the release computer (a private email) would end up in the public history.
+      const who = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email };
+      git(tmp, ['-c', `user.name=${author.name}`, '-c', `user.email=${author.email}`, '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', message || 'Update'], { env: { ...process.env, ...who } });
     }
     const sha = hasHead || files.length ? git(tmp, ['rev-parse', 'HEAD']).stdout.trim() : '';
     if (push && files.length) git(tmp, ['push', '--quiet', 'origin', `HEAD:${branch}`]);

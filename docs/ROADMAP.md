@@ -1,79 +1,118 @@
 # Zot Studio roadmap
 
-Written 2026-12-11. The plan for where Zot Studio goes next and in which order.
+Written 2026-12-11, last updated 2026-12-11. The plan for where Zot Studio goes next and in which order.
+How work is done: [ENGINEERING.md](ENGINEERING.md). The detailed plan of each phase is kept with the internal
+working notes (`docs/superpowers/`).
 
 ## Goal
 
 Zot Studio makes zot easier to use and helps organise the work around it. It is a product for zot users. It will keep
 growing, so every change is judged on three things: it must scale, be secure and be well made. A later goal is remote
-work from a phone: the computer stays on at home or in the office, and chats are written and followed on the phone,
-the way Claude Code's remote control works.
+work from a phone: the computer stays on at home or in the office, and chats are written and followed on the phone.
 
 Rules for every phase:
 
 - No server and no database that has to be paid for. Data stays on the person's computer.
-- Nothing that reaches the computer from outside without a paired device and a token that can be revoked.
+- Nothing reaches the computer from outside without a paired device and a token that can be revoked.
 - Every feature gets a test, and every fixed bug gets a test that would have caught it.
 - A phase that makes a later phase safe comes first, even when the later one is more exciting.
 
-## Phase 0: clean-up and signed updates (in progress)
+## Status
 
-- Remove dead code: `src/App.jsx`, `src/styles.css`, `src/components/`.
-- One command runs every current test. Old one-off scripts move to `tools/archive/` and stay out of the public copy.
-- A test that needs a private file skips cleanly in the public copy.
-- Internal notes for coding agents stay out of the public copy; a short public guide to the tests replaces them.
-- CI on the public repository: Windows, build and unit tests on every push.
-- Signed updates: releases are signed with a key that only the owner holds. Studio carries the public key and refuses
-  an update that is not signed with it, so a taken-over GitHub account cannot ship an update.
+| Phase | What | State |
+|---|---|---|
+| 0 | Clean-up, signed updates, CI | released as 1.4.0 (2026-12-11) |
+| 1 | Stabilisation release 1.5.0 | planned in detail, ready to start |
+| 2 | Foundation for growth | designed, plan written after Phase 1 |
+| 3 | Remote access from a phone | designed, waits for owner decisions D3, D8 to D10 |
+| 4 | Product features (list below) | ideas, owner picks the order |
+
+## Phase 0: clean-up and signed updates (released as 1.4.0)
+
+- Dead code removed. One command runs every current test. Old one-off scripts archived and kept out of the public copy.
+- CI on the public repository: build and unit tests on every push.
+- Signed updates: releases are signed with a key only the owner holds; Studio refuses an update without that
+  signature, so a taken-over GitHub account cannot ship an update.
 
 ## Phase 1: stabilisation release (no new features)
 
-- **CI gate.** Every push builds and runs all tests. A red run means no release.
-- **Linter that stops growth.** ESLint, no unused code. Files and functions may not grow past their current size, and
-  new files stay under about 400 lines. Existing large files shrink only when they are changed anyway.
-- **One layer for zot.** A single module is the only place that starts zot and reads its output and session files.
-  Studio checks zot's version at start and says clearly when it is older than the lowest supported version. Tests run
-  against recorded real zot output, so a change in zot's format shows up as a failing test instead of a broken app.
-- **Backup before an update installs.** The backup feature from 1.2.0 runs right before the installer starts.
-- **Electron fuses.** Turn on the integrity check of the app package. `RunAsNode` stays on: the zot extension runs
-  through `ELECTRON_RUN_AS_NODE` on computers without Node (see CLAUDE.md, awareness).
-- **CHANGELOG.md** that a person can read, also used for the release notes.
-- **Beta channel.** The owner gets a new version first; everyone else gets it once it has run well. A way back to the
-  previous version.
-- **Update check interval** reviewed (now every 5 minutes; 30 to 60 minutes is enough if speed is not needed).
+Plan: `docs/superpowers/plans/2026-12-11-phase1-stabilisation.md` (7 tasks).
+
+1. **Lint, size ratchet, one check command.** ESLint for real mistakes only. Large files may not grow; new files stay
+   under 400 lines. `npm run check` gates every release.
+2. **One layer in front of zot.** One module starts zot. An older zot than the tested one shows a warning. Recorded
+   real zot output pins the format Studio depends on, so a change in zot shows up as a failing test.
+3. **Safety net around updates.** A backup when an update has been downloaded; a copy of the state file at the first
+   start of every new version.
+4. **Electron fuses.** The packaged app checks its own code and ignores `NODE_OPTIONS` and `--inspect`.
+5. **CHANGELOG.md**, also the source of release notes.
+6. **Beta channel.** New versions reach the owner first, everyone else when they have run well.
+7. **Final round**, then 1.5.0-beta.1, a watched self-update to beta.2, then 1.5.0.
 
 ## Phase 2: foundation for growth
 
-- **Every channel checked against a schema.** Each `zs:invoke` channel gets a schema (for example zod) for its input,
-  generated from or kept next to `docs/CONTRACT.md`. A request that does not match is refused before it reaches a
-  service. This is required before Phase 3: with remote access every channel is a door to the computer.
-- **Backend independent of Electron.** The services are reachable through one API layer that works over IPC
-  (desktop) and over a WebSocket (remote). Electron-only parts (windows, dialogs, tray) stay in `main.cjs`.
-- **UI that runs in a normal browser.** Everything goes through `window.zot`; no Electron-only calls in `src/`.
-- **TypeScript step by step.** JSDoc types and `checkJs` first, then file by file. Never all at once.
-- **Feature folders over time.** `features/git`, `features/preview`, `features/settings`, each with its UI, logic and
-  tests. Only the part that is being changed moves; no big move of everything.
-- **Decision notes (ADR)** in `docs/decisions/`: why Electron, why one IPC channel, how updates work, how remote
-  access is secured.
+Design: `docs/superpowers/specs/2026-12-11-phase2-foundation-design.md`.
+
+- Every channel between the window and the main process is defined in one registry with a schema for its input.
+  A list of channels without a schema only shrinks.
+- Types through JSDoc and `checkJs`, file by file; new files are checked from the start.
+- The UI runs in Electron and in a normal browser through one bridge module.
+- Production code leaves `src/mockup`; large files are split in a planned order; code moves into feature folders
+  when it is touched.
+- State migrations as tested functions.
+- Speed budgets, measured per release: first JS chunk under 350 KB, a 2,000-message chat opens in under a second.
+- "Make a report" for support; short decision notes.
 
 ## Phase 3: remote access from a phone
 
-- **Remote access switch** in Settings, off by default. When on, Studio starts a small HTTPS and WebSocket server.
-- **Reached over Tailscale** (a private network between the person's own devices), never opened to the internet.
-  No server of ours, no account of ours.
-- **Pairing with a QR code.** Each phone gets its own token, listed in Settings and revocable at any time.
-- **Limits on the phone.** Push, deleting, sign-ins and API keys are off or need an extra confirmation. Everything is
-  written to the activity log.
-- **Mobile UI as a web app (PWA)** added to the home screen: chat list, write messages, follow a running task, Stop
-  and Pause, see changes. A store app only if the web app is not enough.
-- **Keep the computer awake** while remote access is on.
+Design: `docs/superpowers/specs/2026-12-11-phase3-remote-design.md`.
+
+- Off by default. Studio listens on the computer only; the phone reaches it through Tailscale, a private network
+  between the person's own devices. No server of ours.
+- A phone is paired with a QR code and a confirmation at the computer, listed in Settings and removable at any time.
+- A phone can read chats, write messages, follow and stop tasks, run task lists and see changes. It cannot reach
+  Settings, sign-ins, keys, GitHub or anything that deletes.
+- The phone UI is a web app added to the home screen. Notifications when a task ends come as a second step.
+- A security review by a second reviewer and two weeks on the beta channel before it reaches everyone.
+
+## Phase 4: product ideas
+
+Not planned yet. Ordered by how much they help a person per unit of work; the owner chooses.
+
+1. **Undo a task.** Before every run Studio records the state of the project's files; one click puts them back as
+   they were before that message. The biggest gain in trust, and it makes remote work safer.
+2. **Long chats that stay fast.** zot does not shorten a long chat by itself in the mode Studio uses. Studio warns
+   when a chat is close to the model's limit and offers "Continue in a new chat with a summary".
+3. **Notifications on the phone** when a task finishes, fails or a task list stops (Phase 3, second step).
+4. **A workspace per chat.** Each chat works in its own copy of the project (git worktree), so two chats never
+   overwrite each other; the result is merged when the person accepts it. Replaces today's "two chats on one file"
+   warning with a real fix.
+5. **First-run guide.** Install zot, sign in, add the first project, choose a backup folder. Needed once people who
+   were not set up by the owner install Studio.
+6. **Scheduled task lists.** Run a list at a set time or when the computer is idle, with a spending limit.
+7. **A shared library for a team** without a server: prompts, checks and task-list templates exported to and
+   imported from a file or a Git repository.
+8. **A hard budget per project** in addition to today's warnings.
+9. **macOS and Linux builds.** After Phase 2; the Windows-only parts (Pause, process clean-up, installer) need
+   their own versions.
+10. **UI in more languages.**
 
 ## Alongside every phase
 
 - Three to five real users, watched while they work, before features are added.
-- A "Make a report" button: a zip of logs with secrets removed, which the person sends themselves. No crash data
-  leaves the computer on its own.
-- The Diagnostics group in Settings, About gains git and gh versions.
-- Later: load Settings, Git and Preview only when opened (the main bundle is about 700 KB), and show only the
-  visible messages in long chats.
-- Code signing certificate (removes the Windows warning): an owner decision, still open.
+- No crash data or usage data leaves the computer on its own.
+
+## Decisions for the owner
+
+| No. | Question | Recommendation | Needed for |
+|---|---|---|---|
+| D1 | How often should Studio look for updates? | Stable every 30 minutes, beta every 5 | Phase 1, task 6 |
+| D2 | Beta channel as described, owner on beta? | Yes | Phase 1, task 6 |
+| D3 | Tailscale as the only way in for remote access (first version)? | Yes | Phase 3 |
+| D4 | Buy a code-signing certificate so Windows stops warning at install? | Decide after 1.5.0; compare offers then | any time |
+| D5 | The public repository's `main` may be ahead of the stable release (it also carries beta code)? | Yes | Phase 1, task 6 |
+| D6 | Which Phase 4 ideas first? | 1, 2 and 5 | after Phase 1 |
+| D7 | Run CI on the private repository too (uses GitHub Actions minutes), or rely on the local check? | Local check plus public CI | Phase 1, task 1 |
+| D8 | May a phone start runs that change files? | Yes, logged, with a banner on the computer | Phase 3 |
+| D9 | Git commit and push from the phone? | Later, each with a confirmation | Phase 3 |
+| D10 | Web app on the home screen, or a store app? | Web app | Phase 3 |

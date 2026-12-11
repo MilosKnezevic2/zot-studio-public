@@ -72,7 +72,11 @@ export function good(r, msg) {
   return r;
 }
 /** Runs fn and fails when it takes longer than `ms`. Returns [result, elapsed]. */
+// Speed limits are measured on a normal desktop. A shared CI runner (CI=true, slow disk, virus scan) gets three times
+// as long: the limits still catch a change that makes git work scale badly, without failing on the machine itself.
+export const SLOWER = process.env.CI ? 3 : 1;
 export async function timed(ms, label, fn) {
+  ms *= SLOWER;
   const t0 = Date.now();
   const r = await fn();
   const took = Date.now() - t0;
@@ -99,7 +103,7 @@ export const lines = (n, prefix = 'line') => Array.from({ length: n }, (_, i) =>
 /** Raw git for setup and for checking results independently of the code under test. */
 export function raw(cwd, args, env, input) {
   return new Promise((resolve, reject) => {
-    const child = execFile(GIT_EXE, ['-c', 'core.quotepath=false', ...args], { cwd, windowsHide: true, timeout: 45000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...(env || {}) } }, (err, stdout, stderr) => {
+    const child = execFile(GIT_EXE, ['-c', 'core.quotepath=false', ...args], { cwd, windowsHide: true, timeout: 45000 * SLOWER, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...(env || {}) } }, (err, stdout, stderr) => {
       if (err) reject(new Error('git ' + args.join(' ').slice(0, 200) + ' failed: ' + String(stderr || err.message).trim().slice(0, 600)));
       else resolve(String(stdout).replace(/\r?\n$/, ''));
     });
@@ -240,7 +244,7 @@ export function noSecret(value, secret, label) {
 
 // ---------------------------------------------------------------- registry and runner
 export const tests = [];
-export function test(name, fn, opt = {}) { tests.push({ name, fn, serial: !!opt.serial, timeout: opt.timeout || 50000 }); }
+export function test(name, fn, opt = {}) { tests.push({ name, fn, serial: !!opt.serial, timeout: (opt.timeout || 50000) * SLOWER }); }
 export const notes = [];
 /** Records an observation that is documented in the report but is not a pass/fail check. */
 export function note(text) { notes.push(text); }

@@ -790,7 +790,9 @@ function inside(root, target) {
 function createStaticHandler(rootDir) {
   const root = path.resolve(rootDir);
   let realRoot = root;
-  try { realRoot = fs.realpathSync(root); } catch { /* keep */ }
+  // .native, like fs.promises.realpath below: the JS realpathSync keeps 8.3 short names (C:\Users\RUNNER~1), the native one
+  // expands them, and the two must agree or every file of a project opened by its short path answers 404.
+  try { realRoot = fs.realpathSync.native(root); } catch { /* keep */ }
 
   const send404 = (req, res) => {
     let body = NOT_FOUND_PAGE;
