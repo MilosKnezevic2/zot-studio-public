@@ -1,6 +1,6 @@
 // Unit tests for electron/services/store.cjs and electron/zot.cjs. Plain node:  node tools/tests/unit/store.test.mjs
 // Everything runs in %TEMP%\zot-studio-test\b1-unit-*. zot is the scripted stand-in (tools/tests/fake-zot.cjs).
-// Lines starting with INFO show how the code behaved BEFORE the b1 fixes (only when tools\tests\b1-orig.bat was run).
+// Lines starting with INFO show how the code behaved BEFORE the b1 fixes (only when tools\archive\tests\b1-orig.bat was run).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

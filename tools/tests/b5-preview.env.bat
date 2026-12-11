@@ -1,4 +1,0 @@
-call %~dp0b5-common.env.bat
-set ZOT_STUDIO_TEST_TIMEOUT=180000
-set ZOT_STUDIO_GUEST_MEM_MB=300
-set ZOT_STUDIO_TEST_HOST_RULES=MAP b5-public.example.com 127.0.0.1

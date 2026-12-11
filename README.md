@@ -57,7 +57,7 @@ or `tools\dist.bat` (log in `tools\dist.log`). The result is `release\Zot-Studio
 
 ## Automatic updates
 
-Every installed Studio checks the [latest GitHub release](https://github.com/MilosKnezevic2/zot-studio-public/releases/latest) 20 seconds after it starts and then every 5 minutes. A newer version is downloaded in the background and checked against the SHA-512 in its `latest.yml`; a file that does not match is deleted and never runs.
+Every installed Studio checks the [latest GitHub release](https://github.com/MilosKnezevic2/zot-studio-public/releases/latest) 20 seconds after it starts and then every 5 minutes. A newer version is downloaded in the background and checked against the SHA-512 in its `latest.yml`; a file that does not match is deleted and never runs. `latest.yml` itself must be signed with the release key (Ed25519; the public half is built into Studio, the private half never leaves the computer that publishes releases), so even someone who took over the GitHub account could not make an installed Studio run another installer. An unsigned release is ignored.
 
 A checked update installs silently:
 
@@ -76,9 +76,11 @@ Drafts, chats and settings are saved before Studio closes. Running from source (
    tools\release.bat --notes "What changed"
    ```
 
-   It checks that the version is higher than the newest release, builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
+   It checks the release key, that the version is higher than the newest release, builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
 
 Installed copies pick the release up within about 5 minutes.
+
+The release key is created once with `node tools/update-key.mjs --create`. It is stored in `%USERPROFILE%\.zot-studio\update-signing-key.pem`; keep a copy somewhere safe. Without it no installed Studio accepts a new release, and everyone has to install the next version by hand. `node tools/update-key.mjs` checks that the key on this computer matches the one built into Studio.
 
 ## Task lists
 
@@ -129,7 +131,7 @@ App tests run the real app in a hidden window with a temporary profile and a scr
 tools\tests\app-bg.bat a11-sites
 ```
 
-The result is in `tools\tests\out\a11-sites.log` (`SUMMARY x/y passed`). See [docs/TESTING.md](docs/TESTING.md) for the rules and the step-file format.
+The result is in `tools\tests\out\a11-sites.log` (`SUMMARY x/y passed`). See [docs/TESTS.md](docs/TESTS.md) for all tests and the step-file format.
 
 ## Project layout
 

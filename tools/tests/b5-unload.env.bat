@@ -1,3 +1,0 @@
-call %~dp0b5-common.env.bat
-set ZOT_STUDIO_TEST_TIMEOUT=90000
-set ZOT_STUDIO_TEST_KEEP_UNLOAD_GUARD=1

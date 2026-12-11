@@ -5,8 +5,11 @@
 // Order: the public source copy is checked first (tools/public-sync.mjs, denylist, secrets), then the installer is
 // built, then the public repository gets this HEAD minus internal files, and the release tag points at that commit.
 // --dry-run builds and checks everything but pushes and uploads nothing.
+// Every release is signed with the release key (tools/update-key.mjs); installed Studios ignore unsigned releases.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { syncPublic, readDenylist } from './public-sync.mjs';
@@ -18,6 +21,13 @@ const flag = (n) => args.includes(n);
 const val = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const die = (m) => { console.error('release: ' + m); process.exit(1); };
 const sh = (cmd, a, o = {}) => spawnSync(cmd, a, { cwd: root, encoding: 'utf8', windowsHide: true, ...o });
+
+// The release key: checked before anything is built, so a missing or wrong key stops the release at once.
+const sig = createRequire(import.meta.url)(path.join(root, 'electron', 'services', 'update-sig.cjs'));
+const keyFile = process.env.ZOT_STUDIO_SIGNING_KEY || path.join(os.homedir(), '.zot-studio', 'update-signing-key.pem');
+if (!fs.existsSync(keyFile)) die(`the release signing key is missing (${keyFile}). Restore it from your copy; a new key would make every installed Studio refuse the update.`);
+const keyPem = fs.readFileSync(keyFile, 'utf8');
+try { if (sig.publicOf(keyPem) !== sig.PUBLIC_KEY) die(`${keyFile} is not the key whose public half is in electron/services/update-sig.cjs.`); } catch (e) { die(`${keyFile} cannot be read as a signing key: ${e.message}`); }
 
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const tag = 'v' + version;
@@ -65,6 +75,9 @@ const ymlVersion = (/^version:\s*(.+)$/m.exec(text) || [])[1];
 const exe = ((/^path:\s*(.+)$/m.exec(text) || [])[1] || '').trim().replace(/^['"]|['"]$/g, '');
 if (ymlVersion !== version) die(`release\\latest.yml is for ${ymlVersion}, not ${version}. Build again.`);
 if (!exe || !fs.existsSync(path.join(root, 'release', exe))) die(`release\\${exe || '<installer>'} is missing. Build again.`);
+// Sign only what was built here: the installer on disk must match latest.yml.
+try { fs.writeFileSync(yml, sig.signLatestYml(text, fs.readFileSync(path.join(root, 'release', exe)), keyPem).text); } catch (e) { die(`latest.yml could not be signed: ${e.message}. Build again.`); }
+console.log('release: latest.yml signed with the release key.');
 
 if (flag('--dry-run')) {
   for (const l of pre.files.slice(0, 30)) console.log('  ' + l);

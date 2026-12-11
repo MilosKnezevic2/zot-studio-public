@@ -1,4 +1,0 @@
-[
-  ["  B.ok('the badge is hidden while measuring? no: it must not show a wrong number', true);\n", ""],
-  ["  await B.go('/h/hang');\n  await T.sleep(2500);\n  B.ok('a page that never finishes: the app stays usable and the half page is there', (await B.js('document.querySelector(\"h1\").textContent')) === 'Half a page' && !T.q('.crash'), await B.js('document.body.innerText'));", "  await B.go('/h/hang');\n  await T.sleep(2500);\n  B.ok('a page that never finishes: the app stays usable, the address is right and the loading bar shows', B.wv().getURL() === 'http://localhost:4890/h/hang' && B.wv().isLoading() && !!T.q('.side-panel .pvx-loadbar') && !T.q('.crash') && (await B.inv('app:info')).ok, [B.wv().getURL(), B.wv().isLoading()]);\n  await T.sleep(11000);\n  B.ok('a page that is only slow to load is not called \"not responding\"', !T.qa('.side-panel .pvx-over').some(o => /not responding/.test(o.textContent)), (T.q('.side-panel .pvx-over') || {}).textContent);"]
-]

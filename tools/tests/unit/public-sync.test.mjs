@@ -26,7 +26,7 @@ const publicFiles = () => { const d = path.join(ROOT, 'check-' + Date.now()); g(
 
 fs.mkdirSync(src); g(src, 'init', '-q', '-b', 'main');
 put('README.md', '# App\n'); put('src/a.js', 'export const a = 1;\n'); put('CLAUDE.md', 'internal notes about acme-real-client\n');
-put('docs/HANDOFF.md', 'internal\n'); put('docs/test-reports/b1.md', 'internal\n'); put('docs/CONTRACT.md', 'public contract\n');
+put('docs/HANDOFF.md', 'internal\n'); put('docs/TESTING.md', 'agent notes\n'); put('docs/superpowers/plans/p.md', 'plan\n'); put('tools/archive/b1-old.bat', 'echo old\n'); put('docs/test-reports/b1.md', 'internal\n'); put('docs/CONTRACT.md', 'public contract\n');
 put('tools/COMMIT_MSG', 'msg\n'); put('tools/public-denylist.txt', 'acme-real-client\n'); put('tools/old.bat', 'echo old\n');
 put('img.bin', Buffer.from([0, 1, 2, 0x61, 0x63, 0x6d, 0x65]).toString('latin1'));
 commit('first');
@@ -75,6 +75,8 @@ await test('P05 push: false checks and commits locally only', async () => {
 // This file is public: it never spells out a denylisted name or path itself.
 await test('P06 the real denylist reads, every plain entry catches itself in any case, the owner name is allowed', async () => {
   const file = path.join(here, '..', '..', 'public-denylist.txt');
+  // The denylist is private: the public copy of this repository does not have it, and there is nothing to check.
+  if (!fs.existsSync(file)) { console.log('  (no tools/public-denylist.txt here: public copy, nothing to check)'); ok(S.EXCLUDE.includes('tools/public-denylist.txt'), 'the denylist is never published'); return; }
   const list = S.readDenylist(file);
   ok(list.length >= 10 && list.every(r => r instanceof RegExp && r.flags.includes('i')), String(list.length));
   const words = list.map(r => r.source).filter(w => /^[\w-]+$/.test(w));

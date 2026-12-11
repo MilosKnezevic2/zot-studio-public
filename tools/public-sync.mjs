@@ -8,7 +8,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 // Internal notes and tooling that stay private.
-export const EXCLUDE = ['CLAUDE.md', 'docs/HANDOFF.md', 'docs/test-reports', 'docs/test-scopes', 'tools/COMMIT_MSG', 'tools/public-denylist.txt'];
+// docs/TESTING.md and docs/superpowers are working notes for coding agents; docs/TESTS.md is the public guide.
+// tools/archive holds one-off scripts from earlier test rounds: history, not part of the project.
+export const EXCLUDE = ['CLAUDE.md', 'docs/HANDOFF.md', 'docs/TESTING.md', 'docs/superpowers', 'docs/test-reports', 'docs/test-scopes', 'tools/COMMIT_MSG', 'tools/public-denylist.txt', 'tools/archive'];
 // Shapes of real secrets. Test fixtures use obviously fake values (abcdef..., SECRET...), which these do not match.
 const SECRETS = [
   /sk-ant-[A-Za-z0-9_-]{20,}/, /\bghp_(?!abcdef)[A-Za-z0-9]{36}\b/, /\bgithub_pat_(?!11ABCDEFG)[A-Za-z0-9_]{40,}/,

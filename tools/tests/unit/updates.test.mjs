@@ -12,6 +12,11 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const U = require(path.join(here, '..', '..', '..', 'electron', 'services', 'updates.cjs'));
+const SIG = require(path.join(here, '..', '..', '..', 'electron', 'services', 'update-sig.cjs'));
+// A throwaway release key: the fake releases are signed with it, and only in test mode may Studio trust it.
+const testKey = crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' });
+const otherKey = crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' });
+process.env.ZOT_STUDIO_UPDATE_PUBKEY = SIG.publicOf(testKey);
 const UPD = path.join(os.tmpdir(), 'zot-studio-test', 'update'); // the test folder, never the real one
 
 // The fake "latest release": files by name, plus switches for 404, redirects and a changed download.
@@ -48,7 +53,9 @@ function publish(version, body, o = {}) {
   const buf = Buffer.from(body);
   if (!o.noExe) site.files.set(name, o.serve ? Buffer.from(o.serve) : buf);
   const sha = crypto.createHash('sha512').update(buf).digest('base64');
-  site.files.set('latest.yml', Buffer.from(o.yml || `version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${sha}\n    size: ${buf.length}\npath: ${o.path || name}\nsha512: ${sha}\nreleaseDate: '2026-12-07T10:00:00.000Z'\n`));
+  const signed = { version: o.signVersion || version, path: o.path || name, sha512: sha };
+  const sigLine = o.unsigned ? '' : `zsSignature: ${o.sig || SIG.sign(signed, o.key || testKey)}\n`;
+  site.files.set('latest.yml', Buffer.from(o.yml || `version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${sha}\n    size: ${buf.length}\npath: ${o.path || name}\nsha512: ${sha}\nreleaseDate: '2026-12-07T10:00:00.000Z'\n${sigLine}`));
   return { name, sha };
 }
 fs.rmSync(UPD, { recursive: true, force: true });
@@ -165,6 +172,37 @@ await test('U12 a download that stops sending data ends, and leaves nothing behi
   ok(!r.ready && /no data for 60 s/.test(r.downloadError || ''), JSON.stringify(r));
   ok(Date.now() - t0 < 5000, 'ended after ' + (Date.now() - t0) + ' ms');
   ok(!fs.existsSync(path.join(UPD, name)) && !fs.existsSync(path.join(UPD, name + '.part')), 'nothing kept');
+});
+await test('U13 only a release signed with the release key is offered: unsigned, another key or a changed field is ignored', async () => {
+  for (const [what, o] of [['unsigned', { unsigned: true }], ['another key', { key: otherKey }], ['signed for another version', { signVersion: '1.0.1' }], ['garbage signature', { sig: 'A'.repeat(88) }], ['short signature', { sig: 'abc' }]]) {
+    site.hits.length = 0;
+    publish('4.0.0', 'x', o);
+    const r = await U.check();
+    ok(!r.ok && r.unsigned === true, what + ' -> ' + JSON.stringify(r));
+    eq(site.hits, ['latest.yml'], what + ': the installer is never downloaded');
+  }
+  ok(!fs.existsSync(path.join(UPD, 'Zot-Studio-Setup-4.0.0.exe')), 'nothing on disk');
+  eq(emitted, [], 'never offered');
+  publish('4.0.0', 'x');
+  const good = await U.check(); ok(good.ok && good.available, JSON.stringify(good));
+  // The public key Studio ships with does not accept the test key (that one is only trusted in test mode).
+  ok(SIG.verify({ version: '1', path: 'a.exe', sha512: 'x' }, SIG.sign({ version: '1', path: 'a.exe', sha512: 'x' }, testKey), SIG.publicOf(testKey)), 'sign and verify agree');
+  ok(!SIG.verify({ version: '1', path: 'a.exe', sha512: 'x' }, SIG.sign({ version: '1', path: 'a.exe', sha512: 'x' }, testKey)), 'the shipped public key does not accept the test key');
+});
+await test('U14 the release script signs latest.yml only for the installer it describes, and Studio reads that signature', async () => {
+  const exe = Buffer.from('built installer');
+  const sha = crypto.createHash('sha512').update(exe).digest('base64');
+  const yml = `version: 5.0.0\r\nfiles:\r\n  - url: Zot-Studio-Setup-5.0.0.exe\r\n    sha512: ${sha}\r\n    size: ${exe.length}\r\npath: Zot-Studio-Setup-5.0.0.exe\r\nsha512: ${sha}\r\nreleaseDate: '2026-12-11T10:00:00.000Z'\r\n`;
+  const pub = SIG.publicOf(testKey);
+  const out = SIG.signLatestYml(yml, exe, testKey, pub);
+  const r = U.parseLatest(out.text);
+  ok(r.zsSignature && SIG.verify(r, r.zsSignature, pub), 'the signed file verifies');
+  eq(out.text.match(/zsSignature:/g).length, 1, 'one signature line');
+  const again = SIG.signLatestYml(out.text, exe, testKey, pub);
+  eq(again.text.match(/zsSignature:/g).length, 1, 'signing twice keeps one line');
+  let err = ''; try { SIG.signLatestYml(yml, Buffer.from('another file'), testKey, pub); } catch (e) { err = e.message; } ok(/does not match/.test(err), 'another installer: refused (' + err + ')');
+  err = ''; try { SIG.signLatestYml(yml, exe, otherKey, pub); } catch (e) { err = e.message; } ok(/does not verify/.test(err), 'a key that is not the shipped one: refused (' + err + ')');
+  err = ''; try { SIG.signLatestYml('version: 5.0.0\n', exe, testKey, pub); } catch (e) { err = e.message; } ok(/no version, path or sha512/.test(err), 'incomplete latest.yml: refused');
 });
 await test('U11 the latest.yml that electron-builder writes is read correctly', async () => {
   const real = path.join(here, '..', '..', '..', 'release', 'latest.yml');

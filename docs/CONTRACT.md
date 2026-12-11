@@ -93,6 +93,10 @@ Source: GitHub Releases of `MilosKnezevic2/zot-studio-public` (`releases/latest/
 names), published by tools\release.bat. Only a packaged Studio updates itself. Every address, and every redirect, is
 checked before it is requested (github.com and *.githubusercontent.com only, https). In Studio the transport is
 Electron's `net.request` (system proxy); `net.fetch` is not used because it cancels a manual redirect.
+Signed: latest.yml must carry `zsSignature:`, an Ed25519 signature of `version`, `path` and `sha512` made by tools/release.mjs
+with the release key (`%USERPROFILE%\.zot-studio\update-signing-key.pem`, created by `node tools/update-key.mjs --create`).
+The public key is in `electron/services/update-sig.cjs`. Unsigned or wrongly signed -> `{ ok: false, unsigned: true }`, nothing
+is downloaded.
 - `update:check` -> `{ ok, current, latest, available, releaseDate, source, ready, readyVersion, downloading, downloadError }`
   or `{ ok: false, error, off | empty | offline }`. Also runs 20 s after start and every 5 min. A newer version emits
   `update:available { version }` and starts a background download into %TEMP%\zot-studio-update; when its SHA-512
@@ -105,7 +109,8 @@ Electron's `net.request` (system proxy); `net.fetch` is not used because it canc
 - Idle install: every 30 s, when an update is ready, no run and no dev server is active and the system has been idle
   for 3 min (`powerMonitor.getSystemIdleTime`), it installs the same way. On a normal close with an update ready,
   the installer runs with `/S` only (Studio stays closed).
-- Tests: `ZOT_STUDIO_UPDATE_URL=http://127.0.0.1:<port>/` (tests only) replaces GitHub,
+- Tests: `ZOT_STUDIO_UPDATE_URL=http://127.0.0.1:<port>/` (tests only) replaces GitHub, `ZOT_STUDIO_UPDATE_PUBKEY` (tests only)
+  replaces the public key with a throwaway test key,
   `ZOT_STUDIO_UPDATE_STALL_MS` shortens the stall limit, and downloads go to %TEMP%\zot-studio-test\update.
 
 ### site check (electron/services/sitecheck.cjs)

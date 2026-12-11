@@ -7,7 +7,6 @@ call npx vite build --outDir .tmp-ui --logLevel error >> %TEMP%\zs-round-3x.log 
 for %%i in (1 2 3) do (
   echo ==== round %%i >> %TEMP%\zs-round-3x.log
   node tools\tests\unit\run-all.mjs >> %TEMP%\zs-round-3x.log 2>&1
-  node tools\tests\unit\limits.test.mjs 2>&1 | findstr /c:SUMMARY >> %TEMP%\zs-round-3x.log
   for %%t in (a11-sites a12-rescue a13-settings a14-work) do (
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\stop-test-electrons.ps1 >nul
     call tools\tests\app-bg.bat %%t

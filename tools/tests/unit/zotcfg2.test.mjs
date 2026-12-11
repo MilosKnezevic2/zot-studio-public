@@ -300,7 +300,7 @@ await test('mcp: secrets in arguments and URLs are masked, names of variables st
 });
 
 // b4 second tester: real-world places a token sits in an MCP definition that the first masking missed
-// (found with tools\tests\b4-maskprobe.mjs: 12 of 17 shapes were shown in clear text).
+// (found with tools\archive\tests\b4-maskprobe.mjs: 12 of 17 shapes were shown in clear text).
 await test('mcp: tokens in header arguments, inline JSON, URL paths and fragments, whole command lines are masked', async () => {
   const T = `${SECRET}abc123def456`; // marker plus letters and digits, like a real token
   const s = sandbox();

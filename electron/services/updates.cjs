@@ -2,7 +2,7 @@
 // Automatic updates from GitHub Releases of the public repository.
 // tools\release.bat builds the installer and uploads it with its latest.yml (written by electron-builder) as a release.
 // Studio reads latest.yml from the newest release every few minutes. A newer version is downloaded in the background
-// and checked against the SHA-512 in latest.yml. It installs itself silently when Studio is idle (no task, no dev
+// and checked against the SHA-512 in latest.yml, which must be signed with the release key (update-sig.cjs). It installs itself silently when Studio is idle (no task, no dev
 // server, nobody at the computer for a few minutes) and starts again, or when Studio is closed, or when the person
 // presses "Restart now". Nothing runs that did not pass the check, and only a packaged Studio updates itself.
 
@@ -13,6 +13,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
+const sig = require('./update-sig.cjs');
 
 const REPO = 'MilosKnezevic2/zot-studio-public';
 const CHECK_EVERY_MS = 5 * 60 * 1000;
@@ -59,7 +60,7 @@ function cmpVersion(a, b) {
 function parseLatest(text) {
   const out = {};
   for (const line of String(text || '').split(/\r?\n/)) {
-    const m = /^(version|path|sha512|releaseDate):\s*(.*)$/.exec(line);
+    const m = /^(version|path|sha512|releaseDate|zsSignature):\s*(.*)$/.exec(line);
     if (m) out[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, '');
   }
   return out;
@@ -73,6 +74,11 @@ const testing = () => !!(ctx && ctx.testing);
 function testBase() {
   const t = process.env.ZOT_STUDIO_UPDATE_URL || '';
   return testing() && /^http:\/\/127\.0\.0\.1:\d{2,5}\/$/.test(t) ? t : '';
+}
+// The release key's public half. Tests sign their fake releases with a throwaway key; only they may swap it.
+function publicKey() {
+  const t = process.env.ZOT_STUDIO_UPDATE_PUBKEY || '';
+  return testing() && t ? t : sig.PUBLIC_KEY;
 }
 function baseUrl() { return testBase() || `https://github.com/${REPO}/releases/latest/download/`; }
 // Updates run in a packaged Studio. From source (npm start) there is no installed copy to replace.
@@ -163,6 +169,8 @@ async function readRelease() {
   if (!r.version || !r.path || !r.sha512) return fail('latest.yml of the newest release is incomplete.');
   // Only a plain installer file name of the same release: never a path or another address.
   if (r.path !== path.basename(r.path) || !/^[\w.-]+\.exe$/i.test(r.path)) return fail('latest.yml names an installer that is not part of the release.');
+  // Signed with the release key, or nothing is downloaded: GitHub alone (or whoever controls the account) is not enough.
+  if (!sig.verify(r, r[sig.FIELD], publicKey())) return fail(r[sig.FIELD] ? 'The newest release is not signed with the Zot Studio release key. It is ignored.' : 'The newest release has no signature. It is ignored.', { unsigned: true });
   return { ok: true, version: r.version, name: r.path, sha512: r.sha512, releaseDate: r.releaseDate || null };
 }
 

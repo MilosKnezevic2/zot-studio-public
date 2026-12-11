@@ -1,4 +1,4 @@
-// Runs every backend test file one after another and prints one summary line per file.
+// Runs every backend test file (*.test.mjs here) one after another and prints one summary line per file.
 // Usage: node tools/tests/unit/run-all.mjs
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const files = ['git.test.mjs', 'devserver.test.mjs', 'zotcfg.test.mjs', 'store.test.mjs', 'updates.test.mjs', 'costs.test.mjs', 'checks.test.mjs', 'git-secrets.test.mjs', 'awareness.test.mjs', 'tasks.test.mjs', 'public-sync.test.mjs'].filter(f => fs.existsSync(path.join(here, f)));
+// Every *.test.mjs in this folder: a new suite is part of npm test the moment it exists. The quick ones first.
+const SLOW = ['git2.test.mjs', 'b5-state.test.mjs', 'git.test.mjs'];
+const files = fs.readdirSync(here).filter(f => f.endsWith('.test.mjs')).sort((a, b) => (SLOW.includes(a) - SLOW.includes(b)) || a.localeCompare(b));
 let bad = 0;
 for (const f of files) {
   const out = await new Promise(resolve => {

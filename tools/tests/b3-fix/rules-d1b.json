@@ -1,4 +1,0 @@
-[
-  ["'/j/slide-wide | overflow | error | Block div | content is 1988px wider than the screen | 360,1280',", "'/j/slide-wide | overflow | error | Block div | content is 1964px wider than the screen | 360,1280', // 8 cards of 280 + 12 margin: the last card ends at 2324; 2324 - 360"],
-  ["'/j/one-px | overflow | error | Block div.wide | sticks out 1px past the right edge | 360,1280',", "'/j/one-px | overflow | error | Block div.wide | is 361px wide on a 360px screen | 360,1280',"]
-]

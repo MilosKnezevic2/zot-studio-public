@@ -1,7 +1,7 @@
 {
   "name": "zot-studio",
   "productName": "Zot Studio",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "description": "Desktop app for the zot coding agent: chats, projects, Git and GitHub, dev server, live preview and responsive checks.",
   "author": "Milos Knezevic",
   "main": "electron/main.cjs",
