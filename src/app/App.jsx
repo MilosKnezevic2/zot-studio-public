@@ -72,7 +72,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [models, setModels] = useState(null);
   const [settings, setSettings] = useState({});
-  const [projectId, setProjectIdRaw] = useState(null);
+  const [, setProjectIdRaw] = useState(null);
   const [chatKey, setChatKey] = useState(null);
   const [draft, setDraft] = useState({ projectId: null, parent: null });
   const [draftModel, setDraftModel] = useState(() => store.get('zs.model', null));

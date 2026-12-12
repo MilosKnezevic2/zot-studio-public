@@ -1,8 +1,6 @@
 // b2 suite, part F: pull requests and repository creation, up to the network boundary.
 // gh is either "not installed" (test override) or a scripted stand-in (tools/tests/b2-gh.cs). The real gh is never run.
-import fs from 'node:fs';
-import path from 'node:path';
-import { git, gh, G, test, ok, eq, bad, good, raw, rawOk, mkRepo, mkBare, team, write, read, exists, note, dir, fakeGh, noSecret, timed, ROOT } from './git2-lib.mjs';
+import { git, gh, G, test, ok, eq, bad, good, raw, rawOk, mkRepo, mkBare, write, exists, note, dir, fakeGh, noSecret, timed, ROOT } from './git2-lib.mjs';
 
 /** Runs fn with gh replaced: false = not installed, or the path of the scripted gh. Always restores. */
 // Afterwards gh is "not installed" again: the override is never removed, so the real gh cannot be reached.

@@ -19,10 +19,10 @@ Chats are plain zot sessions in `%LOCALAPPDATA%\zot\sessions`, so you can also c
 ## Requirements
 
 - Windows 10 or 11, x64.
-- [zot](https://zot.sh) (`zot.exe`). If it is missing, Studio says so on first start and lets you install it or pick where `zot.exe` is.
+- [zot](https://zot.sh) (`zot.exe`) 0.4.86 or newer (an older zot gets a warning bar). If it is missing, Studio says so on first start and lets you install it or pick where `zot.exe` is.
 - An account with an AI provider that zot supports (you sign in from Settings).
 - Optional, for Git and GitHub features: [Git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com) (`gh auth login`).
-- To build from source: [Node.js](https://nodejs.org) 20 or newer.
+- To build from source: [Node.js](https://nodejs.org) 22.12 or newer.
 
 ## Install
 
@@ -57,7 +57,14 @@ or `tools\dist.bat` (log in `tools\dist.log`). The result is `release\Zot-Studio
 
 ## Automatic updates
 
-Every installed Studio checks the [latest GitHub release](https://github.com/MilosKnezevic2/zot-studio-public/releases/latest) 20 seconds after it starts and then every 5 minutes. A newer version is downloaded in the background and checked against the SHA-512 in its `latest.yml`; a file that does not match is deleted and never runs. `latest.yml` itself must be signed with the release key (Ed25519; the public half is built into Studio, the private half never leaves the computer that publishes releases), so even someone who took over the GitHub account could not make an installed Studio run another installer. An unsigned release is ignored.
+Every installed Studio checks the [latest GitHub release](https://github.com/MilosKnezevic2/zot-studio-public/releases/latest) 20 seconds after it starts and then every 30 minutes. A newer version is downloaded in the background and checked against the SHA-512 in its `latest.yml`; a file that does not match is deleted and never runs. `latest.yml` itself must be signed with the release key (Ed25519; the public half is built into Studio, the private half never leaves the computer that publishes releases), so even someone who took over the GitHub account could not make an installed Studio run another installer. An unsigned release is ignored.
+
+There are two update channels (Settings, About, **Update channel**):
+
+- **Stable** (default): only normal releases.
+- **Beta (early versions)**: also beta versions (`1.5.0-beta.1`), which come out before the next normal release and may have bugs. Studio then also reads the `latest.yml` of the newest beta (kept in the fixed pre-release `channel-beta`), takes whichever version is higher, and checks every 5 minutes. A missing or unsigned beta file never stops normal updates.
+
+Changing the channel checks once right away. Studio never installs an older version: if you run a beta and switch back to Stable, you stay on that beta until a newer stable version is out.
 
 A checked update installs silently:
 
@@ -67,18 +74,24 @@ A checked update installs silently:
 
 Drafts, chats and settings are saved before Studio closes. Running from source (`npm start`) never updates itself.
 
+As soon as an update is downloaded, Studio makes a backup of your chats, attachments and settings (even when the daily backup is off; skipped if there is one from the last hour; the update installs only after that backup is done, or after 30 minutes if it hangs), and the first start of a new version keeps a copy of the saved project list and settings as `studio-state.before-<version>.json` in the Studio data folder (the last 3 are kept).
+
 ### Publish a new version
 
-1. Raise `version` in `package.json` (for example 1.0.0 to 1.1.0) and commit.
+1. Raise `version` in `package.json` (for example 1.0.0 to 1.1.0), add a `## 1.1.0 - YYYY-MM-DD` section to `CHANGELOG.md` (move what is under `## Unreleased` into it) and commit.
 2. Run:
 
    ```powershell
-   tools\release.bat --notes "What changed"
+   tools\release.bat
    ```
 
-   It checks the release key, that the version is higher than the newest release, builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
+   The release notes are the version's section of `CHANGELOG.md`. `--notes "What changed"` replaces them. With neither, the release stops before anything is built and names the missing heading.
 
-Installed copies pick the release up within about 5 minutes.
+   It checks the release key, that the version is higher than the newest release (stable or beta), builds the installer (`npm run dist`), brings the public source in line with the committed code (internal notes left out), and uploads the installer with `latest.yml` as release `v<version>` tagged on that commit, with the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Before anything is pushed, the public copy is scanned for secrets and for the names and paths in `tools\public-denylist.txt`; a match stops the release. `--dry-run` builds and checks without pushing or uploading.
+
+Installed copies pick the release up within about 30 minutes.
+
+A beta: set `version` to for example `1.5.0-beta.1`, add a `## 1.5.0-beta.1 - YYYY-MM-DD` section to `CHANGELOG.md` (move what is under `## Unreleased` into it), commit and run `tools\release.bat --beta`. It is published as a pre-release `v1.5.0-beta.1` (never marked latest, so Stable copies ignore it), and its signed `latest.yml` is uploaded to the pointer release `channel-beta` (created the first time). Copies on the Beta channel pick it up within about 5 minutes. Without `--beta` the version must be a plain `1.5.0`; with it, it must end in `-beta.N`. `--beta --dry-run` prints the gh commands instead of running them.
 
 The release key is created once with `node tools/update-key.mjs --create`. It is stored in `%USERPROFILE%\.zot-studio\update-signing-key.pem`; keep a copy somewhere safe. Without it no installed Studio accepts a new release, and everyone has to install the next version by hand. `node tools/update-key.mjs` checks that the key on this computer matches the one built into Studio.
 
@@ -137,7 +150,7 @@ The result is in `tools\tests\out\a11-sites.log` (`SUMMARY x/y passed`). See [do
 
 - `electron/main.cjs`, `electron/preload.cjs`: main process, a single IPC bridge (`zs:invoke`), security limits, windows.
 - `electron/zot.cjs`: finds `zot.exe`, the zot home folder and sessions.
-- `electron/services/`: `store` (projects, chats, running zot), `awareness`, `git`, `github`, `devserver`, `sitecheck`, `seo`, `checks`, `costs`, `updates`, `zotcfg`.
+- `electron/services/`: `store` (projects, chats, running zot), `awareness`, `git`, `github`, `devserver`, `sitecheck`, `seo`, `checks`, `costs`, `updates`, `zotcfg`, `backup` (backups and restore, used by `zotcfg`).
 - `electron/zot-ext/studio-ext.cjs`: the zot extension Studio passes with `--ext` (overwrite guard and the `studio` tool). It is never installed globally.
 - `src/app/`: the UI (React). `src/mockup/`: the design reference whose CSS and base parts the UI reuses.
 - `docs/CONTRACT.md`: the IPC contract between the UI and the services.

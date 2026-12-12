@@ -114,6 +114,78 @@ const cases = [
   fs.writeFileSync(path.join(TEST_ROOT, 'b5-file.txt'), 'a file, not a folder');
   for (const c of cases) await caseBroken(...c);
 
+  // Per-version snapshot: the first start of a new Studio version copies the state file it loaded to
+  // studio-state.before-<version>.json before anything is saved; the newest 3 are kept. Never in the way of a start.
+  if (!only || 'snapshot'.includes(only)) {
+    const snaps = (d) => fs.readdirSync(d).filter(f => /^studio-state\.before-.*\.json$/.test(f)).sort();
+    const snapTmps = (d) => fs.readdirSync(d).filter(f => f.startsWith('studio-state.before-') && f.includes('.tmp'));
+    const quick = (version) => ({ calls: [['projects:list', {}]], waitMs: 200, version });
+    const sh = (f) => (fs.existsSync(f) && fs.statSync(f).isFile() ? sha(fs.readFileSync(f)) : 'missing');
+    let prof = 'b5u-snap1';
+    const body = good([proj(1), proj(2)]);
+    let d = prep(prof, { 'studio-state.json': body });
+    let r = await host(prof, quick('9.9.9'));
+    let snap = path.join(d, 'studio-state.before-9.9.9.json');
+    ok('S-snap1: starts with the projects', r.exit === '0' && r.calls[0].v.ok && r.calls[0].v.projects.length === 2, r.out.slice(-300));
+    ok('S-snap1: studio-state.before-9.9.9.json is byte-identical to the state file before the start', sh(snap) === sha(Buffer.from(body)), snaps(d).join(','));
+    let saved = readJson(path.join(d, 'studio-state.json'));
+    ok('S-snap1: the saved state has appVersion 9.9.9', saved && saved.appVersion === '9.9.9', saved && saved.appVersion);
+    const mt = fs.existsSync(snap) ? fs.statSync(snap).mtimeMs : 0;
+    r = await host(prof, quick('9.9.9'));
+    ok('S-snap2: same version on the next start: no new snapshot, the old one unchanged', r.exit === '0' && snaps(d).length === 1 && sh(snap) === sha(Buffer.from(body)) && fs.statSync(snap).mtimeMs === mt, snaps(d).join(','));
+    for (const v of ['9.9.10', '9.9.11', '9.9.12', '9.9.13', '9.9.14']) await host(prof, quick(v));
+    ok('S-snap3: after five version changes exactly the newest 3 snapshots remain', JSON.stringify(snaps(d)) === JSON.stringify(['studio-state.before-9.9.12.json', 'studio-state.before-9.9.13.json', 'studio-state.before-9.9.14.json']), snaps(d).join(','));
+    ok('S-snap3: each snapshot holds the state the version before saved', (readJson(path.join(d, 'studio-state.before-9.9.14.json')) || {}).appVersion === '9.9.13', '');
+    ok('S-snap3: no temporary snapshot files left', snapTmps(d).length === 0, snapTmps(d).join(','));
+
+    // The main file is unreadable and .bak is good: the snapshot is the file Studio really loaded, .bak stays as it was.
+    prof = 'b5u-snap4';
+    const bakBody = good([proj(1), proj(2), proj(3)], { appVersion: '1.4.1' });
+    d = prep(prof, { 'studio-state.json': good().slice(0, 50), 'studio-state.json.bak': bakBody });
+    // Ended hard after the start: a later save may rotate .bak as always, but the start itself never touches it.
+    r = await host(prof, { ...quick('9.9.9'), crashAfter: true });
+    snap = path.join(d, 'studio-state.before-9.9.9.json');
+    ok('S-snap4: starts from .bak', r.exit === 'crash' && r.calls[0].v.ok && r.calls[0].v.projects.length === 3, r.out.slice(-300));
+    ok('S-snap4: the snapshot is a copy of .bak, the file Studio loaded', sh(snap) === sha(Buffer.from(bakBody)), snaps(d).join(','));
+    ok('S-snap4: .bak is byte-identical to before', sh(path.join(d, 'studio-state.json.bak')) === sha(Buffer.from(bakBody)), '');
+    ok('S-snap4: the unreadable main file was still kept aside', kept(d).some(f => sh(path.join(d, f)) === sha(Buffer.from(good().slice(0, 50)))), kept(d).join(','));
+    // A state saved by a newer Studio (version above STATE_VERSION) is snapshotted too.
+    prof = 'b5u-snap4f';
+    const future = good([proj(1)], { version: 7, appVersion: '12.0.0', newThing: { a: 1 } });
+    d = prep(prof, { 'studio-state.json': future });
+    r = await host(prof, quick('9.9.9'));
+    ok('S-snap4: a state from a newer Studio is snapshotted byte for byte', r.exit === '0' && sh(path.join(d, 'studio-state.before-9.9.9.json')) === sha(Buffer.from(future)), snaps(d).join(','));
+    ok('S-snap4: and its kept-newer copy is still made', kept(d).some(f => f.includes('newer-v7') && sh(path.join(d, f)) === sha(Buffer.from(future))), kept(d).join(','));
+    // A snapshot that exists is never overwritten by a later start of the same version with other data.
+    prof = 'b5u-snap4x';
+    d = prep(prof, { 'studio-state.json': good([proj(1)], { appVersion: '1.0.0' }), 'studio-state.before-9.9.9.json': 'OLD SNAPSHOT' });
+    r = await host(prof, quick('9.9.9'));
+    ok('S-snap4: an existing snapshot of that version is never overwritten', r.exit === '0' && fs.readFileSync(path.join(d, 'studio-state.before-9.9.9.json'), 'utf8') === 'OLD SNAPSHOT', '');
+
+    // The snapshot cannot be written (a folder has its name): Studio starts and saves normally.
+    prof = 'b5u-snap5';
+    d = prep(prof, { 'studio-state.json': good([proj(1)]) });
+    fs.mkdirSync(path.join(d, 'studio-state.before-9.9.9.json'));
+    r = await host(prof, { ...touch, version: '9.9.9' });
+    ok('S-snap5: starts and quits normally', !r.loadFail && r.exit === '0' && r.calls.length === 3 && r.calls.every(c => c.v && c.v.ok) && !r.notices.some(x => x.level === 'error'), r.out.slice(-300));
+    saved = readJson(path.join(d, 'studio-state.json'));
+    ok('S-snap5: the state is saved as usual', saved && saved.projects.length === 1 && saved.ui && saved.ui.b5mark === 'after' && saved.appVersion === '9.9.9', JSON.stringify(saved && saved.ui));
+    ok('S-snap5: the folder is left alone and no temporary file remains', fs.statSync(path.join(d, 'studio-state.before-9.9.9.json')).isDirectory() && snapTmps(d).length === 0, fs.readdirSync(d).join(','));
+    ok('S-snap5: the failed write is logged', /state snapshot could not be written/.test(r.out), '');
+
+    // A restored backup never brings back the Studio version that saved it.
+    prof = 'b5u-snaprestore';
+    d = prep(prof, { 'studio-state.json': good([proj(1)], { appVersion: '9.9.9' }) });
+    const bdir = path.join(d, 'backups', '2020-01-01T10-00-00-000Z');
+    fs.mkdirSync(path.join(bdir, 'studio'), { recursive: true });
+    fs.writeFileSync(path.join(bdir, 'studio', 'studio-state.json'), good([proj(9)], { appVersion: '0.0.1' }));
+    fs.writeFileSync(path.join(bdir, 'backup.json'), JSON.stringify({ files: 1, bytes: 10 }));
+    r = await host(prof, { calls: [['cfg:restoreBackup', { file: bdir }], ['test:stateInfo', {}]], waitMs: 300, version: '9.9.9' });
+    saved = readJson(path.join(d, 'studio-state.json'));
+    ok('restore: the project of the backup is added', r.calls[0] && r.calls[0].v.ok && r.calls[0].v.projectsAdded === 1 && saved && saved.projects.some(p => p.id === 'p-9'), JSON.stringify(r.calls[0] && r.calls[0].v).slice(0, 200));
+    ok('restore: appVersion is not taken from the backup', saved && saved.appVersion === '9.9.9', saved && saved.appVersion);
+  }
+
   // 50 MB state file: starts, keeps the data, saves it again.
   if (!only || '50mb'.includes(only)) {
     const prof = 'b5u-50mb';
@@ -202,7 +274,7 @@ const cases = [
     const prof = 'b5u-steady';
     const d = prep(prof, {});
     const calls = [['projects:create', { mode: 'existing', path: TEST_ROOT, git: false }], ...Array.from({ length: 260 }, (_, k) => ['ui:set', { key: 'tick', value: k }])];
-    const r = await host(prof, { calls, betweenMs: 15, waitMs: 1, crashAfter: true });
+    await host(prof, { calls, betweenMs: 15, waitMs: 1, crashAfter: true });
     const after = readJson(path.join(d, 'studio-state.json'));
     const tick = after && after.ui ? after.ui.tick : -1;
     ok('steady: a crash during constant changes keeps the project that was added first', after && after.projects.length === 1, JSON.stringify(after && after.projects.length));

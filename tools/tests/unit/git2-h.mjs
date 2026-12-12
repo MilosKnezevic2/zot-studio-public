@@ -1,7 +1,7 @@
 // b2 suite, part H: concurrency in the backend. Many clicks at once, two app instances, files written during a commit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, test, ok, eq, bad, good, raw, rawOk, team, mkRepo, write, read, exists, node, note, here, sleep, snapshot } from './git2-lib.mjs';
+import { git, test, ok, eq, bad, good, raw, rawOk, team, mkRepo, write, read, exists, node, note, here, sleep } from './git2-lib.mjs';
 
 const fsckClean = async (d) => { const out = await raw(d, ['fsck', '--no-dangling', '--no-progress']).catch((e) => 'FSCK FAILED ' + e.message); ok(!/error|missing|corrupt|FSCK FAILED/i.test(out), 'repository is intact: ' + out.slice(0, 300)); };
 

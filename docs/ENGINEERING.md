@@ -25,7 +25,7 @@ work is done so the app can keep growing without losing quality, security or spe
   the same change. Never split a file only to pass the check: each new file has one job that its name says.
 - **Where code lives.** Main-process logic is in `electron/services/<name>.cjs` and gets everything it needs through
   `ctx` or an options object; a service never calls `require('electron')` (the two existing lazy uses in
-  `sitecheck.cjs` and `updates.cjs` are the only exceptions and no new ones are added). UI is in `src/app/` and
+  `sitecheck.cjs` and `update-feed.cjs` (the update download, split out of `updates.cjs`) are the only exceptions and no new ones are added). UI is in `src/app/` and
   reaches the main process only through `src/app/api.js`.
 - **Results, not exceptions.** A handler returns `{ ok: true, ... }` or `{ ok: false, error: 'plain English' }` and
   never throws to the UI. Error text says what happened and what the person can do; no stack traces, no codes alone.

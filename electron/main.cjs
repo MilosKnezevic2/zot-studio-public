@@ -44,9 +44,12 @@ cp.spawn = function trackedSpawn(...a) {
   return c;
 };
 const z = require('./zot.cjs');
+const zcli = require('./zot-cli.cjs');
+const { snapshotState } = require('./state-snapshot.cjs');
 
 const MOCKUP = process.argv.includes('--mockup') || process.env.ZOT_STUDIO_MOCKUP === '1';
 const TESTING = !!process.env.ZOT_STUDIO_SHOT;
+zcli.configure({ testing: TESTING, savedPath: () => state.zotPath, log: (...a) => log(...a) });
 let testNextFolder = null; // tests only: what the next folder dialog returns (test:nextFolder)
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || '';
 
@@ -209,6 +212,7 @@ function sanitizeState(j) {
     if (!Array.isArray(j.media) || s.media.length !== all.length) dropped.push('some media library entries');
   }
   if (typeof s.zotPath !== 'string') s.zotPath = '';
+  if (typeof s.appVersion !== 'string' || s.appVersion.length > 40) delete s.appVersion;
   s.seeded = s.seeded === true;
   return { s, dropped };
 }
@@ -292,6 +296,7 @@ function loadState() {
     mainGuard = { reason: 'unreadable' }; bakGuard = true; mainGood = false; partial = true; partialBase = clone(state);
     notice('state', 'error', 'Zot Studio could not read its saved data and started empty. Nothing was overwritten: the old files stay where they are.', [stateFile()]);
   }
+  state.appVersion = app.getVersion(); // the version that saves the state from now on
 }
 function loadStateInner() {
   const main = readCandidate(stateFile());
@@ -310,6 +315,7 @@ function loadStateInner() {
   pool.sort((a, b) => b.mtime - a.mtime);
   let chosen = pool[0] || null;
   const partials = unsaved.filter(c => c.status === 'ok' && isPartial(c));
+  snapshotState({ dir: stateDir(), version: app.getVersion(), chosen, log }); // a new version: copy what it loaded, before any save
 
   mainGood = main.status === 'ok';
   if (main.status === 'bad') { if (!keep(main, 'unreadable')) mainGuard = { reason: 'unreadable' }; }
@@ -639,20 +645,11 @@ function audit(action, detail) {
     fs.appendFile(f, JSON.stringify({ time: new Date().toISOString(), user: os.userInfo().username, action, detail: detail || {} }) + '\n', () => {});
   } catch { /* never block an action on the log */ }
 }
-function resolveZot() {
-  if (TESTING && process.env.ZOT_STUDIO_NO_ZOT) return path.join(os.tmpdir(), 'zot-studio-test', 'no-such-zot.exe');
-  if (state.zotPath && fs.existsSync(state.zotPath)) return state.zotPath;
-  const cands = z.IS_WIN
-    ? [path.join(os.homedir(), 'bin', 'zot.exe'), path.join(process.env.LOCALAPPDATA || '', 'zot', 'bin', 'zot.exe'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'zot', 'zot.exe'), path.join(os.homedir(), '.zot', 'bin', 'zot.exe'), path.join(os.homedir(), 'go', 'bin', 'zot.exe')]
-    : [path.join(os.homedir(), '.local', 'bin', 'zot'), '/usr/local/bin/zot', '/opt/homebrew/bin/zot', path.join(os.homedir(), 'go', 'bin', 'zot')];
-  for (const c of cands) { try { if (c && fs.existsSync(c)) return c; } catch { /* next */ } }
-  return 'zot';
-}
 const ctx = {
   emit, audit, log,
   testing: TESTING,
   get paths() { return { userData: app.getPath('userData'), home: os.homedir(), zotHome: z.zotHome(), logs: path.join(app.getPath('userData'), 'logs') }; },
-  zotPath: resolveZot,
+  zotPath: () => zcli.resolve(),
   settings: {
     get: (k, fb) => (Object.prototype.hasOwnProperty.call(state.settings, k) ? state.settings[k] : fb),
     set: (k, v) => { state.settings[k] = v; saveState(); emit('settings:changed', { key: k }); },
@@ -677,6 +674,8 @@ const ctx = {
   clearNotice: (id) => clearNotice(id),
   restoreState: (b) => restoreStateFrom(b),
   restoreDrafts: (b) => restoreDraftsFrom(b),
+  // Updates: a backup when an update is ready (zotcfg.cjs, backup.cjs). A failure is only logged by updates.cjs.
+  backupForUpdate: (v) => (services.find(s => s.name === 'zotcfg') || { svc: {} }).svc.backupForUpdate(v),
   // A normal quit: before-quit stops runs and dev servers first.
   quit: () => { if (!TESTING) app.quit(); },
   // Only folders are opened: a file path from the page (an .exe, a .bat, a shortcut) is never started.
@@ -812,21 +811,19 @@ function overlayFor(t) {
   if (t && t.color) return { color: t.color, symbolColor: t.symbol || '#a3a8ae', height: 48 };
   return t && t.base === 'light' ? { color: '#f7f7f5', symbolColor: '#4d535a', height: 48 } : { color: '#0b0c0e', symbolColor: '#a3a8ae', height: 48 };
 }
-let versionCache = null;
-async function zotVersion(force) {
-  if (versionCache && !force) return versionCache;
-  const fake = TESTING && process.env.ZOT_STUDIO_FAKE_ZOT && !process.env.ZOT_STUDIO_NO_ZOT;
-  const r = fake ? { stdout: 'zot 9.9.9-fake (test)' } : await z.execText(resolveZot(), ['--version'], { timeout: 10000 });
-  const txt = (r.stdout || '').trim();
-  versionCache = { found: !r.err && /zot/i.test(txt), version: (txt.match(/zot\s+([\w.\-]+)/i) || [])[1] || '', raw: txt.slice(0, 120), path: resolveZot() };
-  return versionCache;
+// A zot older than the tested one may print events Studio does not know: one warning, set or cleared on each check.
+async function checkZot(force) {
+  const v = await zcli.version(force);
+  if (v.supported === false) notice('zot-old', 'warn', `Zot Studio was tested with zot ${zcli.MIN_VERSION} or newer. This computer has zot ${v.version}. Update zot to avoid errors.`, []);
+  else clearNotice('zot-old');
+  return v;
 }
 function registerApp() {
   handle('app:info', async () => {
-    const v = await zotVersion(false);
-    return { ok: true, version: app.getVersion(), zotVersion: v.version, zotFound: v.found, zotPath: v.path, platform: process.platform, home: os.homedir(), user: os.userInfo().username, userData: app.getPath('userData'), zotHome: z.zotHome(), packaged: app.isPackaged, testing: TESTING };
+    const v = await zcli.version(false);
+    return { ok: true, version: app.getVersion(), zotVersion: v.version, zotFound: v.found, zotPath: v.path, zotMin: zcli.MIN_VERSION, zotSupported: v.supported, platform: process.platform, home: os.homedir(), user: os.userInfo().username, userData: app.getPath('userData'), zotHome: z.zotHome(), packaged: app.isPackaged, testing: TESTING };
   });
-  handle('app:recheck', async () => { const v = await zotVersion(true); return { ok: true, ...v }; });
+  handle('app:recheck', async () => { const v = await checkZot(true); return { ok: true, ...v }; });
   handle('app:pickZot', async () => {
     if (TESTING) return { ok: false, error: 'Not available in tests.' };
     const r = await dialog.showOpenDialog(win, { title: 'Where is zot?', properties: ['openFile'], filters: z.IS_WIN ? [{ name: 'zot', extensions: ['exe'] }] : [] });
@@ -834,7 +831,7 @@ function registerApp() {
     const p = r.filePaths[0];
     const t = await z.execText(p, ['--version'], { timeout: 10000 });
     if (t.err || !/zot/i.test(t.stdout)) return { ok: false, error: 'That file did not answer like zot. Pick zot.exe.' };
-    state.zotPath = p; saveState(); versionCache = null;
+    state.zotPath = p; saveState(); await checkZot(true);
     return { ok: true, path: p };
   });
   // The official installer, run in a terminal the person can see. Nothing is installed silently.
@@ -1173,7 +1170,10 @@ function createWindow() {
   });
   hardenWindow(win);
   // Automated runs never take the keyboard or come to the front of the person's screen.
-  win.once('ready-to-show', () => { if (!TESTING) win.show(); else if (!process.env.ZOT_STUDIO_TEST_HIDDEN) win.showInactive(); });
+  win.once('ready-to-show', () => {
+    if (!TESTING) win.show(); else if (!process.env.ZOT_STUDIO_TEST_HIDDEN) win.showInactive();
+    checkZot(false).catch(e => log('zot version check failed', e));
+  });
   win.on('closed', () => { win = null; });
   if (TESTING) {
     win.webContents.on('did-start-navigation', (_e, url, inPlace, isMain) => { if (isMain && !inPlace) console.log('[main] page navigation:', String(url).slice(-60)); });

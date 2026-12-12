@@ -89,29 +89,46 @@ force-pushes. `git:discard` and `git:stash` remove only files whose content is s
 Events: `dev:changed` `{ id }`, `dev:log` `{ id, line }`. All servers are stopped (process tree killed) when the app quits.
 
 ### updates (electron/services/updates.cjs)
-Source: GitHub Releases of `MilosKnezevic2/zot-studio-public` (`releases/latest/download/latest.yml` and the installer it
-names), published by tools\release.bat. Only a packaged Studio updates itself. Every address, and every redirect, is
+Source: GitHub Releases of `MilosKnezevic2/zot-studio-public`, published by tools\release.bat: the newest stable
+`releases/latest/download/latest.yml`; on the beta channel also the beta pointer `releases/download/channel-beta/latest.yml`
+(a fixed pre-release holding the signed latest.yml of the newest beta `vX.Y.Z-beta.N`, written by `release.mjs --beta`);
+the installer always from `releases/download/v<version>/<name>`. Channel = Studio setting `update.channel`
+(`'stable'` default, `'beta'`): on beta the higher version of the two files wins (semver order, a pre-release is lower
+than its release); a pointer that is missing, unsigned or broken is only logged and the stable release is used as on
+stable. Nothing older than the running version is ever offered. Feeds are read by `update-feed.cjs`. Only a packaged Studio updates itself. Every address, and every redirect, is
 checked before it is requested (github.com and *.githubusercontent.com only, https). In Studio the transport is
 Electron's `net.request` (system proxy); `net.fetch` is not used because it cancels a manual redirect.
 Signed: latest.yml must carry `zsSignature:`, an Ed25519 signature of `version`, `path` and `sha512` made by tools/release.mjs
 with the release key (`%USERPROFILE%\.zot-studio\update-signing-key.pem`, created by `node tools/update-key.mjs --create`).
 The public key is in `electron/services/update-sig.cjs`. Unsigned or wrongly signed -> `{ ok: false, unsigned: true }`, nothing
 is downloaded.
-- `update:check` -> `{ ok, current, latest, available, releaseDate, source, ready, readyVersion, downloading, downloadError }`
-  or `{ ok: false, error, off | empty | offline }`. Also runs 20 s after start and every 5 min. A newer version emits
+- `update:check` -> `{ ok, current, latest, available, channel, from: 'stable' | 'beta', releaseDate, source, ready, readyVersion,
+  downloading, backingUp, downloadError }` or `{ ok: false, error, channel, off | empty | offline }` (`stale: true` when the
+  channel changed to Stable during the check). Also runs 20 s after start, then every
+  30 min (stable) or 5 min (beta). Changing `update.channel` through `cfg:studioSet` runs one check at once and emits
+  `update:checked { channel }` when it is done. A newer version emits
   `update:available { version }` and starts a background download into %TEMP%\zot-studio-update; when its SHA-512
-  matches latest.yml it emits `update:ready { version }`. A mismatch, a stall (60 s without data) or a cut
-  connection deletes the file and is reported as `downloadError`.
+  matches latest.yml the backup before the update runs (`backingUp`; at most 30 min), and only after it settled (also when
+  it failed) it emits `update:ready { version }`. A downloaded beta is deleted as soon as the channel is Stable. A
+  mismatch, a stall (60 s without data) or a cut connection deletes the file and is reported as `downloadError`.
 - `update:last` -> `{ ok, last, enabled, source }`.
 - `update:install` checks the downloaded installer once more, then quits Studio normally; as the last step of the
   quit it starts the installer with `/S --force-run` (silent, Studio starts again). In tests it stops after the check
   (`{ started: false, testing: true, args }`).
+- Backup when an update is ready: once the download is checked, `ctx.backupForUpdate(version)` (main.cjs ->
+  `zotcfg.backupForUpdate`) runs and the update is not ready until it has settled: success, `{ ok: false }`, a throw or the
+  30-minute limit (a hanging network folder). Only then does `update:ready` fire. A failed backup is logged and does not
+  stop the update. So Restart now, the idle install and the install on close cannot start before the backup is done.
+  Until then `update:last` answers `backingUp: true` and no `readyVersion`. It runs once per downloaded version.
 - Idle install: every 30 s, when an update is ready, no run and no dev server is active and the system has been idle
-  for 3 min (`powerMonitor.getSystemIdleTime`), it installs the same way. On a normal close with an update ready,
+  for 3 min (`powerMonitor.getSystemIdleTime`), it installs the same way. It does not wait for the backup separately,
+  because nothing is ready before the backup settled. On a normal close with an update ready,
   the installer runs with `/S` only (Studio stays closed).
 - Tests: `ZOT_STUDIO_UPDATE_URL=http://127.0.0.1:<port>/` (tests only) replaces GitHub, `ZOT_STUDIO_UPDATE_PUBKEY` (tests only)
   replaces the public key with a throwaway test key,
-  `ZOT_STUDIO_UPDATE_STALL_MS` shortens the stall limit, and downloads go to %TEMP%\zot-studio-test\update.
+  `ZOT_STUDIO_UPDATE_STALL_MS` shortens the stall limit, and downloads go to %TEMP%\zot-studio-test\update. The test server serves
+  `latest.yml`, `beta/latest.yml` and `v<version>/<name>`; `update:testLog` (registered only with a test URL) -> `{ ok, hits }`
+  returns its request log (`tools/tests/upd-server.mjs`, `/__log`).
 
 ### site check (electron/services/sitecheck.cjs)
 - `site:scan` `{ id, baseUrl, widths: [360, 393, ...], maxPages?, startPath? }` -> `{ ok, issues, pages: [{ path, title, status }], failed: [{ path, msg }], widths, cancelled, ms, pagesTruncated }`
@@ -120,10 +137,10 @@ is downloaded.
 - `seo:scan` `{ baseUrl, paths: ['/', '/team'] }` -> `{ ok, score (0-100), pages: [{ path, checks: [{ id, label, ok, detail }] }], site: [{ id, label, ok, detail }] }` (lead)
 
 ### settings (electron/services/zotcfg.cjs): see the settings task
-- `cfg:studioGet` -> `{ ok, settings }` with keys such as `git.confirmPushDefault`, `git.confirmMerge`, `git.protectedBranches`, `quality.responsive`, `quality.seo`, `quality.a11y`, `quality.blockCommitOnFail`, `dev.autoStart`, `dev.lan`. Event `settings:changed` `{ key }`.
+- `cfg:studioGet` -> `{ ok, settings }` with keys such as `git.confirmPushDefault`, `git.confirmMerge`, `git.protectedBranches`, `quality.responsive`, `quality.seo`, `quality.a11y`, `quality.blockCommitOnFail`, `dev.autoStart`, `dev.lan`, `update.channel` (`'stable'` | `'beta'`). Event `settings:changed` `{ key }`.
 - `cfg:limits` `{ refresh? }` -> `{ ok, accounts: [{ provider: 'anthropic'|'openai-codex', name, plan?, windows: [{ id, label, percent (0-100), resetsAt (ISO), active? }], error? }], at }`. Subscription usage windows (5 hours, weekly, per model) read with the sign-in in auth.json from the provider's status endpoint: no tokens are spent, nothing changes, no token is ever returned. Cached 60 s. In test mode no provider is called (`testing: true`, or the prepared file named by `ZOT_STUDIO_TEST_LIMITS`).
 
-- Backups (same service):
+- Backups (channels of the same service; the code is in `electron/services/backup.cjs`):
   - `cfg:dataInfo` -> `{ ok, sessionsDir, sessionCount, sessionBytes, studioDir, backupsDir, folder, machine, auto, keep, backups: [{ file, name, time, bytes, files, machine, mine }], lastAuto }`.
     `folder` is the chosen backup folder ('' = Studio's own `<userData>ackups`); in a chosen folder each computer
     writes to `<folder>Zot Studio backups<computer name>`, and the backups of other computers there are listed too.
@@ -138,6 +155,15 @@ is downloaded.
   - Daily backup (`data.autoBackup`, default on): 2 min after start and every hour, a backup when this computer's
     newest is a day old. Event `data:backup` `{ at, ok, error?, folder?, files? }`; a failure shows the window
     notice `backup` until a backup works again.
+  - `zotcfg.backupForUpdate(version)` (not a channel; `ctx.backupForUpdate` for updates.cjs) -> `{ ok, skipped?: 'recent', folder?, files? }`
+    or `backupNow`'s failure (`{ ok: false, error, unreachable? }`). Runs even when `data.autoBackup` is off; skipped when this
+    computer's newest backup is under 60 minutes old. Its `backup.json` has `reason: 'update <version>'` (other backups have no
+    `reason`; a `reason` in the `cfg:backupNow` payload is dropped). A failure raises the notice `backup`, a success clears it; both emit `data:backup`.
+  - State snapshot per version (main.cjs, `electron/state-snapshot.cjs`): `studio-state.json` has `appVersion` (string, at
+    most 40 characters: the Studio version that last saved it; a restore never takes it from a backup). When the loaded state
+    has another `appVersion`, the file Studio loaded (main, `.bak` or a side file) is first copied to
+    `studio-state.before-<version>.json` in the Studio data folder (temp file, then rename), before anything is saved. An
+    existing snapshot of that version is never replaced; the newest 3 are kept. A failure is logged and never stops the start.
 
 ### projects: dev server detection (electron/services/store.cjs)
 - A project without a dev setup is looked at again after every run in it ends and when the project list loads, so a site that zot just created gets the dev server button by itself. `projects:update` `{ patch: { dev: null } }` switches it off for good (`devOff`); `{ patch: { redetect: true } }` looks again and switches it back on.
@@ -178,7 +204,14 @@ Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ o
   not a failure; cleared when the task runs again).
 
 ### app (electron/main.cjs)
-- `app:info`, `app:pickFolder` `{ start?, title? }` -> `{ ok, path | null }`, `shell:openPath` `{ path }`, `shell:showItem` `{ path }`, `shell:openExternal` `{ url }`, `shell:openTerminal` `{ cwd }`, `shell:openEditor` `{ cwd?, file? }` (VS Code), `preview:lab` `{ ...params }` opens the Preview Lab window at `#lab?<params>`
+- `app:info` -> `{ ok, version, zotVersion, zotFound, zotPath, zotMin, zotSupported, platform, home, user, userData, zotHome, packaged, testing }`.
+  `zotMin` is the oldest zot Studio was tested with (`'0.4.86'`, `MIN_VERSION` in `electron/zot-cli.cjs`); `zotSupported` is `true`, `false`
+  (older than `zotMin`) or `null` (the version could not be read). `app:recheck` -> `{ ok, found, version, raw, path, supported }` asks zot
+  again. When zot is older than `zotMin`, the notice `zot-old` (level `warn`, see `app:notices`) is set after the window is ready and
+  set again or cleared by every `app:recheck`. `electron/zot-cli.cjs` locates zot, starts it for store and checks, and asks its version.
+  Not yet through it (moves in Phase 2): `app:pickZot` runs its own `--version` on the picked file, and `zotcfg.cjs` (`runZot`, the
+  `/login` terminals) spawns zot itself, with the path from `ctx.zotPath()` and its own handling of the scripted zot.
+- `app:pickFolder` `{ start?, title? }` -> `{ ok, path | null }`, `shell:openPath` `{ path }`, `shell:showItem` `{ path }`, `shell:openExternal` `{ url }`, `shell:openTerminal` `{ cwd }`, `shell:openEditor` `{ cwd?, file? }` (VS Code), `preview:lab` `{ ...params }` opens the Preview Lab window at `#lab?<params>`
 - `ai:commitMessage` `{ cwd }` -> `{ ok, message }` asks zot to write a commit message for the current changes (takes 5 to 30 s, costs tokens: call it only when the person clicks)
 - `projects:update` `{ id, patch }` (e.g. `{ dev: { cmd, port, path, lan } }`) -> `{ ok, project }`; event `projects:changed`
 ## UI modules (src/app/)

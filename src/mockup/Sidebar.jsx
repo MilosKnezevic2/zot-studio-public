@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ChevronRight, Plus, Search, SquarePen, FolderPlus, Archive, ArchiveRestore, Trash2, MoreHorizontal, LoaderCircle,
   CircleCheck, GitPullRequest, GitMerge, Bot, Images, Settings, Sun, Moon, PanelLeft, FolderOpen, Pencil, CornerDownRight,

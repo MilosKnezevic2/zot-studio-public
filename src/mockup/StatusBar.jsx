@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Folder, FolderOpen, Github, GitBranch, ArrowDownUp, Upload, Download, GitCommitHorizontal, GitPullRequest, Play, Square,

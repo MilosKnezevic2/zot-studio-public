@@ -273,6 +273,20 @@ await test('run: stop or skip pressed while zot is still starting stops zot once
     ok(stops.some(s => s.runId === t.runId), how + ': zot is stopped as soon as it has started');
   }
 });
+await test('run: Pause pressed while zot is still starting: that task finishes, the next waits for Resume', async () => {
+  fresh(); const release = slowRunner();
+  await add('A'); await add('B');
+  await H['tasks:start'](sel); await tick();
+  const p = await H['tasks:pause']({ projectId: 'p1', pause: true });
+  ok(p.ok && /next task waits/.test(p.warning || ''), JSON.stringify(p)); eq(list().status, 'paused');
+  release(); await tick();
+  eq(list().status, 'paused', 'a start that lands after Pause does not resume the list');
+  await finish(0);
+  eq(starts.length, 1, 'no task starts while paused'); eq(list().tasks.map(t => t.status), ['done', 'pending']);
+  const resumed = H['tasks:pause']({ projectId: 'p1', pause: false }); await tick();
+  eq(starts.length, 2); eq(list().tasks[1].status, 'running');
+  release(); ok((await resumed).ok);
+});
 await test('run: Continue pressed right after Stop, before zot has ended, runs the stopped task again', async () => {
   fresh();
   await add('A'); await add('B');

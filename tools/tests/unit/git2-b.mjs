@@ -1,6 +1,5 @@
 // b2 suite, part B: team situations. A teammate (a second and third clone) pushes in between.
 import fs from 'node:fs';
-import path from 'node:path';
 import { git, test, ok, eq, bad, good, raw, rawOk, rawCommit, team, matePush, assertLocalOrigin, write, read, exists, snapshot, diffSnap, lines, timed, note } from './git2-lib.mjs';
 
 test('B teammate pushes while I have local commits: push refused plainly, pull, then push works', async () => {

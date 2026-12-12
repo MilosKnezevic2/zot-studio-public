@@ -1,6 +1,6 @@
 // Preview panel: the page at any width, page navigation, and a Problems list for the whole site
 // ("/path -> what is wrong"), measured on every page at every saved device size.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, RotateCw, Lock, ExternalLink, Smartphone, Tablet, Laptop, Monitor, Plus, Check, TriangleAlert, GitBranch,
   AppWindow, ScanSearch, MonitorSmartphone, Play, ChevronDown, ChevronRight, CircleAlert, Copy, Sparkles, RefreshCw, CircleCheck, LoaderCircle, X,

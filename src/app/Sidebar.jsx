@@ -1,5 +1,5 @@
 // Left column: projects with their chat trees, a by-date view, the archive, and the footer buttons.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight, Plus, Search, SquarePen, FolderPlus, Archive, ArchiveRestore, Trash2, MoreHorizontal, LoaderCircle, Images, Settings, Sun, Moon,
   PanelLeft, FolderOpen, Pencil, CornerDownRight, Layers, CalendarDays, Inbox, Pin, PinOff, TriangleAlert, Github, RefreshCw,

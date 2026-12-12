@@ -40,12 +40,19 @@ function host(profile, script, timeoutMs = 30000) {
   // 1. A person's copy: no test hooks, nothing blocked as "testBlocked", dialogs not replaced.
   const person = 'b5u-person';
   fs.rmSync(path.join(TEST_ROOT, person), { recursive: true, force: true });
-  const hooks = ['test:channels', 'test:probe', 'test:stateInfo', 'test:crashRenderer', 'test:hangRenderer', 'test:foreignPage', 'test:screenshot'];
-  const r1 = await host(person, { person: true, calls: [...hooks.map(h => [h, {}]), ['app:info', {}], ['procs:kill', { pid: 4 }]] });
+  const hooks = ['test:channels', 'test:probe', 'test:stateInfo', 'test:crashRenderer', 'test:hangRenderer', 'test:foreignPage', 'test:screenshot', 'update:testLog'];
+  // update:testLog (the update test server's request log) exists only in test mode, even with a test update address set.
+  const r1 = await host(person, { person: true, env: { ZOT_STUDIO_UPDATE_URL: 'http://127.0.0.1:47999/' }, calls: [...hooks.map(h => [h, {}]), ['app:info', {}], ['procs:kill', { pid: 4 }]] });
   ok('test hooks do not exist in a person\'s copy', r1.calls.slice(0, hooks.length).every(c => c.v && c.v.ok === false && c.v.missing === true), JSON.stringify(r1.calls.slice(0, hooks.length).map(c => c.v)));
   const info = (r1.calls.find(c => c.ch === 'app:info') || {}).v || {};
   ok('a person\'s copy reports testing: false and its own data folder', info.ok && info.testing === false && String(info.userData).includes(person), JSON.stringify(info).slice(0, 200));
   ok('the person-mode run never touched the real zot', info.zotPath === process.execPath && info.zotFound === false, info.zotPath);
+  // ZOT_STUDIO_TEST_ZOT_VERSION stands in for the scripted zot's version in test mode only; a person's copy ignores it.
+  const zv = { ZOT_STUDIO_TEST_ZOT_VERSION: '0.4.10' };
+  const pv = ((await host(person, { person: true, env: zv, calls: [['app:info', {}]] })).calls[0] || {}).v || {};
+  ok('a person\'s copy ignores ZOT_STUDIO_TEST_ZOT_VERSION', pv.ok && pv.zotMin === '0.4.86' && pv.zotVersion !== '0.4.10' && pv.zotSupported !== false, JSON.stringify(pv).slice(0, 200));
+  const tv = ((await host('b5u-zotver', { env: zv, calls: [['app:info', {}]], waitMs: 50 })).calls[0] || {}).v || {};
+  ok('test mode uses ZOT_STUDIO_TEST_ZOT_VERSION and reports the old zot', tv.ok && tv.zotVersion === '0.4.10' && tv.zotSupported === false, JSON.stringify(tv).slice(0, 200));
   ok('procs:kill is not test-blocked in a person\'s copy but refuses a pid that is not zot', (() => { const v = r1.calls.find(c => c.ch === 'procs:kill').v; return v.ok === false && !v.testBlocked; })(), JSON.stringify(r1.calls.find(c => c.ch === 'procs:kill').v));
   // A person's copy never honours ZOT_STUDIO_DIST: a page from that folder is a foreign page.
   const { pathToFileURL } = await import('url');

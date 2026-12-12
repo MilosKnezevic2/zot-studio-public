@@ -27,6 +27,8 @@ process.env.ZOT_STUDIO_FAKE_ZOT = FAKE;
 delete process.env.ZOT_STUDIO_NO_ZOT;
 
 const require = createRequire(import.meta.url);
+// zot-cli.cjs starts zot for the store: in test mode it swaps in the scripted stand-in (main.cjs does this in the app).
+require(path.join(repo, 'electron', 'zot-cli.cjs')).configure({ testing: true, savedPath: () => '' });
 const fixed = require(path.join(repo, 'electron', 'services', 'store.cjs'));
 const zlib = require(path.join(repo, 'electron', 'zot.cjs'));
 const origFile = path.join(TEST_ROOT, 'b1-orig', 'electron', 'services', 'store.cjs');
@@ -34,12 +36,12 @@ let orig = null, origMod = null;
 try { if (fs.existsSync(origFile)) origMod = require(origFile); } catch (e) { console.log('INFO original code could not be loaded: ' + e.message); }
 
 /* ------------------------------------------------------------ fake app context */
-let state, events, saves;
+let state, events;
 const ctx = {
   testing: true,
   get paths() { return { userData, home: os.homedir(), zotHome }; },
   state: () => state,
-  saveState() { saves++; },
+  saveState() {},
   emit(ch, p) { events.push([ch, p]); for (const w of waiters.slice()) w(ch, p); },
   audit() {}, log() {}, notify() {},
   settings: { get: (_k, fb) => fb, set() {} },
@@ -49,7 +51,7 @@ const ctx = {
 const waiters = [];
 function reset() {
   state = { version: 2, projects: [], chatMeta: {}, settings: {}, seeded: true, media: [] };
-  events = []; saves = 0;
+  events = [];
   fs.mkdirSync(sessions, { recursive: true });
   for (const n of fs.readdirSync(sessions)) fs.rmSync(path.join(sessions, n), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   fs.rmSync(path.join(userData, 'media'), { recursive: true, force: true });
@@ -424,7 +426,7 @@ await test('B05 delete one and many; nothing outside zot-home\\sessions can be r
   for (const bad of [{}, { keys: null }, { keys: 'x' }, { keys: [] }]) ok(!(await fixed.removeChat(bad)).ok, 'bad remove');
   await before('chats:remove / chats:load / chats:fork with a ..\\ path that points outside zot-home\\sessions', async (s) => {
     const l = await s.loadChat({ key: sneaky }); const f = await s.forkChat({ key: sneaky }); if (f.ok) { try { fs.unlinkSync(f.key); } catch { /* */ } delete state.chatMeta[f.key]; }
-    const r = await s.removeChat({ keys: [sneaky] }); const gone = !fs.existsSync(victim); if (gone) fs.writeFileSync(victim, vbody);
+    await s.removeChat({ keys: [sneaky] }); const gone = !fs.existsSync(victim); if (gone) fs.writeFileSync(victim, vbody);
     return `load ${l.ok ? 'READ the file (' + l.messages.length + ' message)' : 'refused'}, fork ${f.ok ? 'COPIED it' : 'refused'}, remove ${gone ? 'DELETED it' : 'refused'}`;
   });
 });
@@ -536,6 +538,10 @@ await test('B10 six at once is the limit, the seventh is refused politely, a fre
   eq(fixed.listRuns().length, 6, 'run list');
   const late = await fixed.startRun({ chatKey: 'new:b10-late', prompt: 'one more', cwd: dir });
   ok(!late.ok && late.limit, 'seventh: ' + JSON.stringify(late));
+  // zot writes its session file when it has started. On a slow machine (CI) a stop can come before that, and the
+  // stopped chat then rightly leaves no file: wait until all six are really running, so the count below is exact.
+  for (const t0 = Date.now(); sessionFiles().length < 6 && Date.now() - t0 < 20000;) await new Promise(r => setTimeout(r, 50));
+  eq(sessionFiles().length, 6, 'all six zot processes started before one is stopped');
   ok((await fixed.stopRun({ runId: okN[0].runId })).ok, 'stop one');
   await exitOf(okN[0].runId);
   const again = await runOnce(fixed, { chatKey: 'new:b10-again', prompt: 'now there is room', cwd: dir });

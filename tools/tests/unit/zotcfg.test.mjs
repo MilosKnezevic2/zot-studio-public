@@ -800,10 +800,10 @@ await test('studio settings: defaults, validation, unknown keys rejected', async
   eq(g, { ok: true, settings: {
     'quality.responsive': true, 'quality.seo': true, 'quality.a11y': true, 'quality.blockCommitOnFail': false, 'git.confirmPushDefault': true, 'git.confirmMerge': true,
     'git.protectedBranches': ['main', 'master'], 'git.branchPattern': '', 'tools.blocked': [], 'run.noMcp': false, 'dev.autoStart': false, 'dev.lan': true,
-    'notify.finished': true, 'notify.failed': true, 'notify.onlyWhenUnfocused': true, 'budget.task': 0, 'run.codemode': false, 'run.maxSteps': 0, 'review.auto': false, 'git.secretGuard': true, 'context.awareness': true, 'context.alerts': true, 'prompts': [], 'data.crashRecovery': true, 'data.backupFolder': '', 'data.autoBackup': true, 'data.keepBackups': 10 } }, 'defaults');
+    'notify.finished': true, 'notify.failed': true, 'notify.onlyWhenUnfocused': true, 'budget.task': 0, 'run.codemode': false, 'run.maxSteps': 0, 'review.auto': false, 'git.secretGuard': true, 'context.awareness': true, 'context.alerts': true, 'prompts': [], 'data.crashRecovery': true, 'data.backupFolder': '', 'data.autoBackup': true, 'data.keepBackups': 10, 'update.channel': 'stable' } }, 'defaults');
   const bad = [
     { 'quality.seo': 'yes' }, { 'git.protectedBranches': 'main' }, { 'git.protectedBranches': ['ok', 5] }, { 'git.protectedBranches': ['has space'] }, { 'git.branchPattern': 7 }, { 'git.branchPattern': 'a b' },
-    { 'tools.blocked': ['Bad Tool'] }, { 'tools.blocked': 'bash' }, { 'run.noMcp': 1 }, { 'data.keepBackups': 0 }, { 'data.keepBackups': 1.5 }, { 'data.keepBackups': '7' }, { 'data.keepBackups': 101 }, { 'data.autoBackup': 1 }, { 'data.backupFolder': 'relative/x' }, { 'data.backupFolder': 5 }, { 'data.autoBackupDays': 7 },
+    { 'tools.blocked': ['Bad Tool'] }, { 'tools.blocked': 'bash' }, { 'run.noMcp': 1 }, { 'data.keepBackups': 0 }, { 'data.keepBackups': 1.5 }, { 'data.keepBackups': '7' }, { 'data.keepBackups': 101 }, { 'data.autoBackup': 1 }, { 'data.backupFolder': 'relative/x' }, { 'data.backupFolder': 5 }, { 'data.autoBackupDays': 7 }, { 'update.channel': 'nightly' }, { 'update.channel': true },
     { 'unknown.key': true }, { zotPath: 'evil.exe' }, { 'quality.seo': false, nope: 1 }, {}, null,
     { 'budget.task': -1 }, { 'run.maxSteps': 2.5 }, { 'prompts': [{ name: '', text: 'x' }] }, { 'prompts': 'x' }, { 'git.secretGuard': 'no' }, { 'context.awareness': 'yes' },
     { 'update.folder': 'C:\\x' }, // the shared update folder was replaced by GitHub Releases: the old key is unknown now
@@ -1019,6 +1019,96 @@ await test('daily backup: off, recent, due, failure banner', async () => {
   const n = notes.filter(x => !x.cleared).pop();
   ok(n && n.id === 'backup' && n.level === 'warn' && /automatic backup did not work/.test(n.text), JSON.stringify(n));
   eq((await call('dataInfo', {}, s.o)).lastAuto.ok, false, 'the failure is shown in Settings');
+});
+
+await test('backupForUpdate: marked with the version, at most once an hour, even with daily backups off; failure raises the banner', async () => {
+  const s = sandbox();
+  s.o.machine = 'PC';
+  const notes = [];
+  s.o.notice = (id, level, text) => notes.push({ id, level, text });
+  s.o.clearNotice = (id) => notes.push({ id, cleared: true });
+  write(path.join(s.home, 'sessions', 'p', 'a.jsonl'), 'chat');
+  write(path.join(s.home, 'sessions', 'auth.json'), JSON.stringify({ k: SECRET }));
+  writeJson(path.join(s.userData, 'studio-state.json'), { version: 2, projects: [] });
+  s.store.set('data.autoBackup', false);
+  const bdir = path.join(s.userData, 'backups');
+  const r = await call('backupForUpdate', '1.5.0', s.o);
+  ok(r.ok && r.folder && !r.skipped, r.error || JSON.stringify(r));
+  eq(readJ(path.join(r.folder, 'backup.json')).reason, 'update 1.5.0', 'backup.json names the update');
+  ok(fs.existsSync(path.join(r.folder, 'sessions', 'p', 'a.jsonl')) && fs.existsSync(path.join(r.folder, 'studio', 'studio-state.json')), 'chats and state copied');
+  ok(!fs.existsSync(path.join(r.folder, 'sessions', 'auth.json')), 'auth.json is never copied');
+  ok(notes.some(n => n.id === 'backup' && n.cleared), 'a working backup clears the banner');
+  const again = await call('backupForUpdate', '1.5.0', s.o);
+  eq([again.ok, again.skipped, fs.readdirSync(bdir).length], [true, 'recent', 1], 'a second call within 60 minutes is skipped');
+  // A backup from 61 minutes ago is not recent: a new one is made.
+  fs.rmSync(bdir, { recursive: true, force: true });
+  write(path.join(bdir, new Date(Date.now() - 61 * 60e3).toISOString().replace(/:/g, '-').replace('.', '-'), 'sessions', 'x.jsonl'), 'x');
+  const later = await call('backupForUpdate', '1.5.1', s.o);
+  ok(later.ok && !later.skipped && fs.readdirSync(bdir).length === 2, JSON.stringify(later));
+  eq(readJ(path.join(later.folder, 'backup.json')).reason, 'update 1.5.1', 'reason of the second backup');
+  // An ordinary backup carries no reason.
+  fs.rmSync(bdir, { recursive: true, force: true });
+  const plain = await call('backupNow', {}, s.o);
+  ok(plain.ok && readJ(path.join(plain.folder, 'backup.json')).reason === undefined, 'Back up now has no reason');
+  // The window cannot set a reason: cfg:backupNow drops it.
+  fs.rmSync(bdir, { recursive: true, force: true });
+  const fromUi = await cfg.CHANNELS['cfg:backupNow']({ reason: 'update 9.9.9' }, s.o);
+  ok(fromUi.ok && readJ(path.join(fromUi.folder, 'backup.json')).reason === undefined, 'cfg:backupNow writes no reason from the payload');
+  const fromUi2 = await call('backupNow', { reason: 'made up' }, s.o);
+  ok(fromUi2.ok && readJ(path.join(fromUi2.folder, 'backup.json')).reason === undefined, 'the exported backupNow drops it too');
+  // The chosen folder is unplugged: ok false, the existing backup banner, nothing created.
+  s.store.set('data.backupFolder', path.join(s.root, 'unplugged'));
+  const f = await call('backupForUpdate', '1.5.2', s.o);
+  eq([f.ok, f.unreachable], [false, true], 'unreachable folder fails');
+  const n = notes.filter(x => !x.cleared).pop();
+  ok(n && n.id === 'backup' && n.level === 'warn' && /did not work/.test(n.text), JSON.stringify(n));
+  ok(!fs.existsSync(path.join(s.root, 'unplugged')), 'the folder is never created anew');
+  // A notice hook that throws: still an answer ({ ok: false }), never a rejection; the same for the daily tick.
+  s.o.notice = () => { throw new Error('notice is broken'); };
+  s.store.set('data.autoBackup', true);
+  const t = await call('backupForUpdate', '1.5.3', s.o);
+  ok(t && t.ok === false && /notice is broken/.test(t.error), JSON.stringify(t));
+  const t2 = await call('autoBackupTick', {}, s.o);
+  ok(t2 && t2.ok === false && /notice is broken/.test(t2.error), JSON.stringify(t2));
+});
+
+await test('backup: .partial folders of this computer older than 6 hours are removed, nothing else; no state snapshots', async () => {
+  const s = sandbox();
+  s.o.machine = 'PC-ONE';
+  write(path.join(s.home, 'sessions', 'p', 'a.jsonl'), 'chat');
+  writeJson(path.join(s.userData, 'studio-state.json'), { version: 2, projects: [] });
+  writeJson(path.join(s.userData, 'drafts.json'), {});
+  for (const v of ['1.4.0', '1.4.1', '1.5.0']) writeJson(path.join(s.userData, `studio-state.before-${v}.json`), { version: 2 });
+  const past = new Date(Date.now() - 7 * 3600e3);
+  const make = (dir, name, old) => {
+    const f = path.join(dir, name);
+    write(path.join(f, 'sessions', 'x.jsonl'), 'cut');
+    if (old) fs.utimesSync(f, past, past);
+    return f;
+  };
+  const own = path.join(s.userData, 'backups');
+  const stale = make(own, '2026-01-01T10-00-00-000Z.partial', true);
+  const fresh = make(own, '2026-12-01T10-00-00-000Z.partial', false);
+  const foreign = make(own, 'my-copy.partial', true);
+  const b = await call('backupNow', {}, s.o);
+  ok(b.ok, b.error);
+  ok(!fs.existsSync(stale), 'a .partial older than 6 hours is removed');
+  ok(fs.existsSync(fresh), 'a fresh .partial (a backup that may still run) is left alone');
+  ok(fs.existsSync(foreign), 'a folder with a name Studio does not give is never removed');
+  eq(fs.readdirSync(path.join(b.folder, 'studio')).sort(), ['drafts.json', 'studio-state.json'], 'studio-state.before-* are not copied');
+  // A chosen folder: only this computer's subfolder is cleaned, never another computer's or Studio's own folder.
+  const cloud = path.join(s.root, 'OneDrive');
+  fs.mkdirSync(cloud);
+  eq((await call('setBackupFolder', { path: cloud }, s.o)).ok, true, 'folder chosen');
+  const mine = path.join(cloud, 'Zot Studio backups', 'PC-ONE');
+  const other = make(path.join(cloud, 'Zot Studio backups', 'PC-TWO'), '2026-01-01T10-00-00-000Z.partial', true);
+  const mineStale = make(mine, '2026-01-02T10-00-00-000Z.partial', true);
+  const ownStale = make(own, '2026-01-03T10-00-00-000Z.partial', true);
+  const b2 = await call('backupNow', {}, s.o);
+  ok(b2.ok && b2.folder.startsWith(mine + path.sep), b2.error || b2.folder);
+  ok(!fs.existsSync(mineStale), "this computer's stale .partial in the chosen folder is removed");
+  ok(fs.existsSync(other), "another computer's .partial is never touched");
+  ok(fs.existsSync(ownStale), 'Studio\'s own folder is not the folder this backup owns: left alone');
 });
 
 /* ====================================================================== wiring */

@@ -12,6 +12,7 @@ import {
 import { I, Kbd, notify, copyText } from '../mockup/ui.jsx';
 import { THEMES } from '../mockup/themes.js';
 import { api, on } from './api.js';
+import { AboutSection } from './settings/About.jsx';
 
 /* ================================================================== static data (no demo data) */
 // kw = extra words the search field should find inside a section.
@@ -37,7 +38,7 @@ const SECTIONS = [
   { id: 'data', group: 'This computer', title: 'Data & backup', desc: 'Where chats live, backups and restore.', kw: 'chats sessions stored path size back up now backups open folder restore daily automatic onedrive google drive new computer' },
   { id: 'activity', group: 'This computer', title: 'Activity log', desc: 'Sensitive actions Studio performed on this computer.', kw: 'audit log who action time push merge sign-in sign-out copy' },
   { id: 'keys', group: 'This computer', title: 'Keyboard shortcuts', desc: 'The keys that drive Studio.', kw: 'shortcut ctrl k ctrl n ctrl b esc enter shift' },
-  { id: 'about', group: 'This computer', title: 'About', desc: 'Versions, updates and diagnostics.', kw: 'version update install new version automatic github release zot cli path location copy system info logs folder' },
+  { id: 'about', group: 'This computer', title: 'About', desc: 'Versions, updates and diagnostics.', kw: 'version update install new version automatic github release channel beta stable early zot cli path location copy system info logs folder' },
 ];
 const GROUPS = ['Account', 'Agent', 'Workspace', 'This computer'];
 const SECTION_ICONS = {
@@ -100,7 +101,7 @@ function useAlive() {
 }
 
 // Loads one backend result. Never updates state after unmount and ignores answers that were overtaken by a newer request.
-function useLoad(fn) {
+export function useLoad(fn) {
   const [st, setSt] = useState({ loading: true, data: null, error: '', fail: null });
   const alive = useAlive();
   const seq = useRef(0);
@@ -122,7 +123,7 @@ function useLoad(fn) {
 }
 
 // One running action per key. A second click while it runs does nothing.
-function usePending() {
+export function usePending() {
   const [p, setP] = useState({});
   const ref = useRef({});
   const alive = useAlive();
@@ -139,7 +140,7 @@ function usePending() {
 }
 
 const Ctx = createContext(null);
-const useS = () => useContext(Ctx);
+export const useS = () => useContext(Ctx);
 const FilterCtx = createContext({ q: '', force: false });
 function useHit(text) {
   const { q, force } = useContext(FilterCtx);
@@ -172,7 +173,7 @@ function useKV(getCh, setCh, field) {
   return { st, v: cur.current, save, busy };
 }
 const useZotConfig = () => useKV('cfg:getConfig', 'cfg:setConfig', 'config');
-const useStudio = () => useKV('cfg:studioGet', 'cfg:studioSet', 'settings');
+export const useStudio = () => useKV('cfg:studioGet', 'cfg:studioSet', 'settings');
 
 /* ================================================================== primitives (same look as the mockup) */
 function Sw({ on: isOn, onChange, disabled, label }) {
@@ -184,7 +185,7 @@ function Sw({ on: isOn, onChange, disabled, label }) {
   );
 }
 
-function Row({ icon, label, sub, find = '', off, stack, children }) {
+export function Row({ icon, label, sub, find = '', off, stack, children }) {
   const hit = useHit(`${typeof label === 'string' ? label : ''} ${typeof sub === 'string' ? sub : ''} ${find}`);
   if (!hit) return null;
   return (
@@ -202,13 +203,13 @@ function SwRow({ on: isOn, onChange, disabled, label, ...rest }) {
   return <Row label={label} {...rest}><Sw on={isOn} onChange={onChange} disabled={disabled} label={typeof label === 'string' ? label : undefined} /></Row>;
 }
 
-function Hit({ find, className = '', children }) {
+export function Hit({ find, className = '', children }) {
   const hit = useHit(find);
   if (!hit) return null;
   return <div className={`zs-hit ${className}`}>{children}</div>;
 }
 
-function Group({ title, sub, actions, children }) {
+export function Group({ title, sub, actions, children }) {
   const ctx = useContext(FilterCtx);
   const force = ctx.force || (!!ctx.q && low(`${title} ${typeof sub === 'string' ? sub : ''}`).includes(ctx.q));
   const value = useMemo(() => ({ q: ctx.q, force }), [ctx.q, force]);
@@ -233,7 +234,7 @@ function Note({ icon = Info, warn, children, action }) {
   return <div className={`zs-note ${warn ? 'warn zs-hit' : ''}`}><I i={icon} s={14} /><div>{children}</div>{action}</div>;
 }
 
-function Select({ value, onChange, options, disabled, label }) {
+export function Select({ value, onChange, options, disabled, label }) {
   return (
     <select className="zs-select" value={value} disabled={disabled} aria-label={label} onChange={e => onChange(e.target.value)}>
       {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
@@ -320,7 +321,7 @@ function Err({ children }) {
   return <div className="zs-err" role="alert"><I i={CircleAlert} s={13} /><span>{children}</span></div>;
 }
 
-function Busy({ on: isOn, icon, children, ...p }) {
+export function Busy({ on: isOn, icon, children, ...p }) {
   return <button type="button" {...p} disabled={isOn || p.disabled}>{isOn ? <I i={LoaderCircle} s={14} className="spin" /> : icon ? <I i={icon} s={14} /> : null}{children}</button>;
 }
 
@@ -418,7 +419,7 @@ function Skeleton({ label = 'Loading…', lines = 4 }) {
   );
 }
 
-function Fail({ title = 'This could not be loaded', error, onRetry, warn, children }) {
+export function Fail({ title = 'This could not be loaded', error, onRetry, warn, children }) {
   const [busy, setBusy] = useState(false);
   const alive = useAlive();
   const retry = async () => {
@@ -454,7 +455,7 @@ function ZotMissing({ onRetry }) {
 }
 
 // Renders children(data) once the data is there; a skeleton, an error card with Retry, or the zot-missing card otherwise.
-function Loaded({ st, label, lines, children }) {
+export function Loaded({ st, label, lines, children }) {
   if (st.data) return children(st.data);
   if (st.loading) return <Skeleton label={label} lines={lines} />;
   if (st.fail && st.fail.notFound) return <ZotMissing onRetry={() => st.reload(false)} />;
@@ -2117,86 +2118,6 @@ function KeysSection() {
         {SHORTCUTS.map(k => <KeyRow key={k.what} k={k} />)}
       </div>
     </Group>
-  );
-}
-
-/* ================================================================== 15. about */
-// New versions come from GitHub Releases (tools/release.bat publishes them). Studio checks every few minutes,
-// downloads and checks a newer installer, and installs it by itself when it is idle or closed.
-function UpdatesGroup() {
-  const { say } = useS();
-  const [res, setRes] = useState(null);
-  const [info, setInfo] = useState(null);
-  const [pend, run] = usePending();
-  const load = () => api('update:last').then(r => { if (r && r.ok) { setInfo(r); if (r.last) setRes(r.last); } });
-  useEffect(() => { load(); const offs = [on('update:ready', load), on('update:available', load)]; return () => offs.forEach(f => f()); }, []);
-  const check = () => run('check', async () => { const r = await api('update:check'); setRes(r); });
-  const install = () => run('install', async () => {
-    const r = await api('update:install');
-    if (r && r.ok) say(r.started ? `Installing Zot Studio ${r.version}. Studio restarts in a moment.` : `Zot Studio ${r.version} passed the check.`);
-    else say((r && r.error) || 'The update could not be installed.');
-  });
-  const off = info && info.enabled === false;
-  const status = off ? 'Updates are off when Studio runs from source. The installed app updates itself.'
-    : !res ? 'Not checked yet.'
-      : !res.ok ? res.error
-        : res.ready ? `Version ${res.readyVersion} is downloaded. It installs by itself when nothing is running and the computer is idle, or when you close Studio.`
-          : res.available && res.downloading ? `Downloading version ${res.latest}…`
-            : res.available && res.downloadError ? res.downloadError
-              : res.available ? `Version ${res.latest} is available. You have ${res.current}.`
-                : `You have the newest version (${res.current}).`;
-  return (
-    <Group title="Updates">
-      <div className="zs-card">
-        <Row icon={RefreshCw} label="Automatic updates" sub={status} find="update check install version automatic github release">
-          {!off && <Busy on={!!pend.check} className="btn sm" onClick={check}>Check now</Busy>}
-          {res && res.ok && res.ready && <Busy on={!!pend.install} className="btn sm primary" onClick={install}>Restart now</Busy>}
-        </Row>
-      </div>
-    </Group>
-  );
-}
-
-function AboutSection() {
-  const { say } = useS();
-  const st = useLoad(() => api('app:info'));
-  const [pend, run] = usePending();
-  const pick = () => run('pick', async () => {
-    const r = await api('app:pickZot');
-    if (r && r.ok) { say('zot location saved'); await st.reload(true); } else if (r && r.error) say(r.error);
-  });
-  const logs = () => run('logs', async () => { const r = await api('cfg:openFolder', { which: 'logs' }); if (r && r.ok === false) say(r.error || 'The folder could not be opened.'); });
-  return (
-    <Loaded st={st} label="Reading versions…" lines={4}>
-      {(a) => {
-        const found = a.zotFound !== false && !!a.zotVersion;
-        const info = [`Zot Studio ${a.version || 'unknown'}`, `zot ${found ? a.zotVersion : 'not found'} at ${a.zotPath || 'unknown'}`, `Platform: ${a.platform || 'unknown'}`, a.zotHome ? `ZOT_HOME: ${a.zotHome}` : '', a.userData ? `Studio data: ${a.userData}` : ''].filter(Boolean).join('\n');
-        return (
-          <>
-            <Group title="Versions">
-              <Hit find="zot studio version about" className="zs-card zs-about">
-                <span className="zs-about-mark">z</span>
-                <div className="zs-about-t"><b>Zot Studio {a.version}</b><span>Desktop app for the zot coding agent. zot stands for zero-overhead-tool.</span></div>
-              </Hit>
-              {!found && <Fail warn title="zot was not found" error="Studio cannot start chats without zot. Choose where zot is installed, or install it from www.zot.sh." onRetry={() => st.reload(false)} />}
-              <div className="zs-card">
-                <Row icon={Terminal} label={found ? `zot ${a.zotVersion}` : 'zot'} sub={<span className="zs-mono">{a.zotPath || 'No location saved'}</span>} find="zot cli version path location zot.exe">
-                  {a.zotPath && <button type="button" className="ibtn sm" aria-label="Copy path" title="Copy path" onClick={() => copyText(a.zotPath, 'Path copied')}><I i={Copy} s={14} /></button>}
-                  <Busy on={!!pend.pick} className="btn sm" icon={FolderOpen} onClick={pick}>Change zot location</Busy>
-                </Row>
-              </div>
-            </Group>
-            <UpdatesGroup />
-            <Group title="Diagnostics">
-              <div className="zs-card">
-                <Row icon={Copy} label="Copy system info" sub="Versions and paths, useful when you ask for help. Contains no secrets." find="diagnostics"><button type="button" className="btn sm" onClick={() => copyText(info, 'System info copied')}>Copy</button></Row>
-                <Row icon={FolderOpen} label="Open logs folder" sub="Studio's own log files." find="logs"><Busy on={!!pend.logs} className="btn sm" onClick={logs}>Open</Busy></Row>
-              </div>
-            </Group>
-          </>
-        );
-      }}
-    </Loaded>
   );
 }
 

@@ -1,7 +1,7 @@
 // b5: runs the REAL electron/main.cjs in plain node with a stand-in for the `electron` module, so the state file
 // handling (load, save, exit) can be tortured quickly and without any window.
 // Usage: node b5-host.cjs <profileName> <script.json>
-//   script.json: { calls: [[channel, payload], ...], waitMs, crashAfter (exit hard without the final save) }
+//   script.json: { calls: [[channel, payload], ...], waitMs, crashAfter (exit hard without the final save), version }
 // Prints one line per call: CALL <channel> <json result>, then NOTICES <json>, then EXIT <code>.
 // Everything happens below %TEMP%\zot-studio-test\<profileName>.
 const Module = require('module');
@@ -85,7 +85,8 @@ const fake = {
     requestSingleInstanceLock: () => true,
     whenReady: () => ready,
     on() {}, once() {},
-    getVersion: () => '1.0.0-b5',
+    // script.version: the Studio version this run pretends to be (per-version state snapshots).
+    getVersion: () => (typeof script.version === 'string' ? script.version : '1.0.0-b5'),
     isPackaged: false,
     quit() {},
     exit: (c) => { finish(c); },

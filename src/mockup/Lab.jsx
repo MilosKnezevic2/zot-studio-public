@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanelRight, RotateCw, Smartphone, Tablet, Laptop, Monitor, Check, TriangleAlert, ScanSearch, RefreshCw, Columns2,
-  Minus, Plus, Apple, Bot, AppWindow, Globe, Hand, Type, Grid3x3, ShieldAlert, Play, CircleCheck, ExternalLink, Lock,
+  Minus, Apple, Bot, AppWindow, Globe, Hand, Type, Grid3x3, ShieldAlert, Play, CircleCheck, ExternalLink, Lock,
   Signal, Wifi, BatteryFull, ChevronLeft, ChevronRight, Share, BookOpen, Copy as Tabs, X, Square, LoaderCircle, Info,
 } from 'lucide-react';
 import { I, useSize, Toggle, Resizer, ErrorBoundary, useStoredNumber, setNotifier } from './ui.jsx';

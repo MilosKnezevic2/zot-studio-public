@@ -1,7 +1,7 @@
 // b2 suite, part G: safety. Arguments that reach git, secrets in errors, hostile repository configuration.
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, gh, G, test, ok, eq, bad, good, raw, rawOk, rawCommit, mkRepo, mkBare, team, write, read, exists, snapshot, diffSnap, lines, timed, note, dir, noSecret, BASE, sleep } from './git2-lib.mjs';
+import { git, gh, G, test, ok, eq, bad, good, raw, rawOk, rawCommit, mkRepo, team, write, read, exists, lines, timed, note, noSecret, BASE, sleep } from './git2-lib.mjs';
 
 const OPTIONS = ['--upload-pack=calc', '-c core.sshCommand=calc', '-ccore.sshCommand=calc', '--exec=calc', '--output=pwned.txt', '-o', '--', '-', '--help', '--receive-pack=calc', '--config=core.editor=calc', '-u', '--force', '-f', '-D'];
 const SHELL = ['a;calc', 'a&calc', 'a&&calc', 'a|calc', '`calc`', '$(calc)', 'a\ncalc', 'a\r\ncalc', '%COMSPEC%', 'a>pwned.txt', 'a<b', 'a"b', "a'b", '^calc', 'a b', '!calc'];

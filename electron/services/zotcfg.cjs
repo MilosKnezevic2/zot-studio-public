@@ -12,6 +12,8 @@ const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
+const zcli = require('../zot-cli.cjs');
+const bk = require('./backup.cjs');
 
 const IS_WIN = process.platform === 'win32';
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -71,10 +73,9 @@ function fromCtx(ctx) {
   let zotPath = 'zot';
   try { if (typeof ctx.zotPath === 'function') zotPath = ctx.zotPath() || 'zot'; } catch { /* keep default */ }
   const testing = !!ctx.testing;
-  // Automated runs use the scripted stand-in: the app's own executable, started as plain node.
-  // ZOT_STUDIO_NO_ZOT ("zot is not installed") wins, as in main.cjs and store.cjs: otherwise Settings kept using the
-  // scripted zot in a nozot run, and the missing-zot states of Accounts and Models were never really exercised.
-  const fake = testing && str(process.env.ZOT_STUDIO_FAKE_ZOT) && !process.env.ZOT_STUDIO_NO_ZOT ? process.env.ZOT_STUDIO_FAKE_ZOT : null;
+  // Automated runs use the scripted stand-in: the app's own executable, started as plain node. zot-cli.cjs decides
+  // (test mode only; ZOT_STUDIO_NO_ZOT, "zot is not installed", wins so the missing-zot states are really exercised).
+  const fake = zcli.fakeScript() || null;
   // A test run must never reach the real zot folder, even if the app forgot to hand over a path.
   const home = p.zotHome || (testing ? (process.env.ZOT_HOME || path.join(os.tmpdir(), 'zot-studio-test', 'zot-home')) : undefined);
   // The same goes for the person's own home folder (~/.claude/skills, ~/.agents/skills): an automated run gets an
@@ -684,7 +685,7 @@ async function login(p, o) {
 }
 
 async function loginCancel() { stopWatch(); return { ok: true }; }
-function dispose() { stopWatch(); for (const t of autoTimers) { clearTimeout(t); clearInterval(t); } autoTimers = []; }
+function dispose() { stopWatch(); bk.stopAutoBackup(); }
 
 /* ------------------------------------------------------------------ config.json */
 const strList = (max, each, what) => (v) => (Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && each(x))) || what;
@@ -1316,6 +1317,7 @@ const STUDIO = {
   'data.crashRecovery': [true, isBool],
   'data.backupFolder': ['', v => typeof v === 'string' && v.length <= 500 && !/[\u0000-\u001f]/.test(v) && (v === '' || path.isAbsolute(v))],
   'data.autoBackup': [true, isBool], 'data.keepBackups': [10, v => Number.isInteger(v) && v >= 1 && v <= 100],
+  'update.channel': ['stable', v => v === 'stable' || v === 'beta'],
 };
 
 async function studioGet(_p, o) {
@@ -1341,326 +1343,22 @@ async function studioSet(p, o) {
     if (!STUDIO[k][1](patch[k])) return fail(`${k} has a value that is not allowed.`);
   }
   for (const k of Object.keys(patch)) await o.settings.set(k, Array.isArray(patch[k]) ? [...new Set(patch[k])] : patch[k]);
+  // A new update channel is checked at once (updates.cjs; it does nothing when updates are off). Not awaited.
+  if ('update.channel' in patch) { try { require('./updates.cjs').channelChanged(); } catch { /* updates not available */ } }
   return studioGet(null, o);
 }
 
-/* ------------------------------------------------------------------ data, backups, audit */
-const BACKUP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
-const NEVER_COPY = /^(mcp-)?auth\.json/i;
-const BIG = 500 * 1024 * 1024;
-const KEEP_DEFAULT = 10;
-const DAY = 24 * 60 * 60 * 1000;
-const MAX_STATE = 50 * 1024 * 1024;
-
-async function measure(dir, cap) {
-  const res = { files: 0, bytes: 0, sessions: 0, truncated: false };
-  const stack = [dir];
-  let seen = 0;
-  while (stack.length) {
-    const d = stack.pop();
-    let ents;
-    try { ents = await fsp.readdir(d, { withFileTypes: true }); } catch { continue; }
-    for (const e of ents) {
-      if (++seen > cap) { res.truncated = true; return res; }
-      const full = path.join(d, e.name);
-      if (e.isDirectory()) stack.push(full);
-      else if (e.isFile()) {
-        try { res.bytes += (await fsp.stat(full)).size; res.files++; if (/\.jsonl$/i.test(e.name)) res.sessions++; } catch { /* vanished */ }
-      }
-    }
-  }
-  return res;
-}
-
-async function listBackups(dir) {
-  let ents;
-  try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch { return []; }
-  const out = [];
-  for (const e of ents) {
-    if (!e.isDirectory() || !BACKUP_RE.test(e.name)) continue;
-    const file = path.join(dir, e.name);
-    let bytes = null;
-    let files = null;
-    try {
-      const m = JSON.parse(await fsp.readFile(path.join(file, 'backup.json'), 'utf8'));
-      if (Number.isFinite(m.bytes)) bytes = m.bytes;
-      if (Number.isFinite(m.files)) files = m.files;
-    } catch { /* measured below */ }
-    if (bytes === null) { const m = await measure(file, 50000); bytes = m.bytes; files = m.files; }
-    const t = e.name.replace(/^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, '$1:$2:$3.$4Z');
-    out.push({ file, name: e.name, bytes, files, time: t });
-  }
-  out.sort((a, b) => (a.name < b.name ? 1 : -1));
-  return out;
-}
-
-async function dataInfo(_p, o) {
-  o = opts(o);
-  if (!o.userData) return fail('The Studio data folder is not known.');
-  const sessionsDir = path.join(o.home, 'sessions');
-  const m = await measure(sessionsDir, 200000);
-  const t = backupTarget(o);
-  return {
-    ok: true, sessionsDir, sessionCount: m.sessions, sessionBytes: m.bytes, sessionsTruncated: m.truncated, studioDir: o.userData,
-    backupsDir: t.dir, folder: t.chosen, machine: machineName(o), auto: setting(o, 'data.autoBackup', true), keep: keepCount(o),
-    backups: await allBackups(o), lastAuto,
-  };
-}
-
-/* backups: where, how many, which ones */
-const setting = (o, k, def) => { try { return o.settings ? o.settings.get(k, def) : def; } catch { return def; } };
-// The computer's name names its subfolder in a chosen folder, so several computers can share one synced folder
-// (OneDrive, Google Drive) without removing each other's backups.
-function machineName(o) { return String((o && o.machine) || os.hostname() || 'this-computer').replace(/[^\w.-]+/g, '_').slice(0, 60) || 'this-computer'; }
-const SHARED_SUB = 'Zot Studio backups';
-function backupTarget(o) {
-  const v = setting(o, 'data.backupFolder', '');
-  const chosen = typeof v === 'string' && v.trim() && path.isAbsolute(v.trim()) ? path.resolve(v.trim()) : '';
-  if (chosen) return { dir: path.join(chosen, SHARED_SUB, machineName(o)), chosen, root: path.join(chosen, SHARED_SUB) };
-  return { dir: path.join(o.userData, 'backups'), chosen: '', root: null };
-}
-function keepCount(o) { const n = setting(o, 'data.keepBackups', KEEP_DEFAULT); return Number.isInteger(n) && n >= 1 && n <= 100 ? n : KEEP_DEFAULT; }
-// A backup folder inside what is backed up would copy itself into itself.
-function badBackupPlace(dir, o) {
-  for (const inner of [path.join(o.home, 'sessions'), o.userData && path.join(o.userData, 'media')].filter(Boolean)) {
-    if (within(pkey(dir), pkey(inner))) return `The backup folder cannot be inside ${inner}: the backup would copy itself.`;
-  }
-  return '';
-}
-// Every backup that can be restored: this computer's, Studio's own folder, and other computers' in the chosen folder.
-async function allBackups(o) {
-  const t = backupTarget(o);
-  const me = machineName(o);
-  const out = [];
-  const seen = new Set();
-  const add = async (dir, machine, mine) => {
-    if (seen.has(pkey(dir))) return;
-    seen.add(pkey(dir));
-    for (const b of await listBackups(dir)) out.push({ ...b, machine, mine });
-  };
-  await add(t.dir, me, true);
-  if (o.userData) await add(path.join(o.userData, 'backups'), me, !t.chosen);
-  if (t.root) {
-    let ents = [];
-    try { ents = await fsp.readdir(t.root, { withFileTypes: true }); } catch { /* not there yet */ }
-    for (const e of ents) if (e.isDirectory() && e.name !== me) await add(path.join(t.root, e.name), e.name, false);
-  }
-  out.sort((a, b) => (a.name < b.name ? 1 : -1));
-  return out;
-}
-
-// Copies one file without ever blocking the program that writes it. fs.copyFile (CopyFileW on Windows) opens the
-// source without write sharing: zot appending a line to a chat at that moment would fail with EBUSY and lose it.
-// A read stream opens the file with full sharing, so zot keeps writing and the copy is a clean prefix of the file.
-function copyShared(from, to) {
-  return new Promise((resolve, reject) => {
-    const rs = fs.createReadStream(from);
-    const ws = fs.createWriteStream(to);
-    let done = false;
-    const end = (e) => { if (done) return; done = true; if (e) { rs.destroy(); ws.destroy(); reject(e); } else resolve(); };
-    rs.on('error', end);
-    ws.on('error', end);
-    ws.on('finish', () => end());
-    rs.pipe(ws);
-  });
-}
-
-async function copyTree(src, dst, stat) {
-  let ents;
-  try { ents = await fsp.readdir(src, { withFileTypes: true }); } catch { return; }
-  await fsp.mkdir(dst, { recursive: true });
-  for (const e of ents) {
-    const from = path.join(src, e.name);
-    const to = path.join(dst, e.name);
-    if (e.isDirectory()) await copyTree(from, to, stat);
-    else if (e.isFile()) {
-      if (NEVER_COPY.test(e.name)) { stat.skipped++; continue; }
-      try {
-        const s = await fsp.stat(from);
-        if (s.size > BIG) { stat.skipped++; stat.tooBig++; if (stat.bigNames.length < 20) stat.bigNames.push(path.relative(stat.root, from)); continue; }
-        await copyShared(from, to);
-        stat.files++; stat.bytes += s.size;
-      } catch { stat.failed++; if (stat.failedNames.length < 20) stat.failedNames.push(path.relative(stat.root, from)); }
-    }
-    // links are not followed: a backup never leaves the folders it was asked to copy
-  }
-}
-
-let backupRunning = null;
-function backupNow(p, o) {
-  o = opts(o);
-  // protect: a backup that must survive the clean-up below (the one a restore is about to read).
-  const protect = isObj(p) && typeof p.protect === 'string' ? pkey(p.protect) : '';
-  if (!o.userData) return Promise.resolve(fail('The Studio data folder is not known.'));
-  if (backupRunning) return backupRunning;
-  const job = (async () => {
-    const t = backupTarget(o);
-    const dir = t.dir;
-    if (t.chosen) {
-      // A chosen folder that is gone (a USB disk, a cloud folder not set up on this computer) is never created anew.
-      let st = null;
-      try { st = await fsp.stat(t.chosen); } catch { /* checked below */ }
-      if (!st || !st.isDirectory()) return fail(`The backup folder cannot be reached: ${t.chosen}. Connect it, or choose another folder in Settings, Data & backup.`, { unreachable: true });
-    }
-    const bad = badBackupPlace(dir, o);
-    if (bad) return fail(bad);
-    try { await fsp.mkdir(dir, { recursive: true }); } catch (e) {
-      const code = (e && e.code) || 'error';
-      return fail(code === 'EEXIST' || code === 'ENOTDIR' ? `The backup could not be written: ${dir} is a file, not a folder. Move or rename that file and try again.` : `The backups folder could not be created (${code}): ${dir}`);
-    }
-    let at = Date.now();
-    let name;
-    for (;;) {
-      name = new Date(at).toISOString().replace(/:/g, '-').replace('.', '-');
-      if (!fs.existsSync(path.join(dir, name)) && !fs.existsSync(path.join(dir, `${name}.partial`))) break;
-      at++;
-    }
-    const tmp = path.join(dir, `${name}.partial`);
-    // Names (relative to the sessions folder) of what could not be copied, so the person learns WHICH chat is missing.
-    const stat = { files: 0, bytes: 0, skipped: 0, tooBig: 0, failed: 0, bigNames: [], failedNames: [], root: path.join(o.home, 'sessions') };
-    try {
-      await fsp.mkdir(tmp, { recursive: true });
-      await copyTree(path.join(o.home, 'sessions'), path.join(tmp, 'sessions'), stat);
-      // Attachments (pictures and files sent in chats) live in Studio's media folder.
-      stat.root = o.userData;
-      await copyTree(path.join(o.userData, 'media'), path.join(tmp, 'media'), stat);
-      // Studio's own state: the top-level .json files of its data folder (never a credential file).
-      let ents = [];
-      try { ents = await fsp.readdir(o.userData, { withFileTypes: true }); } catch { /* nothing to copy */ }
-      for (const e of ents) {
-        if (!e.isFile() || !/\.json$/i.test(e.name) || NEVER_COPY.test(e.name)) continue;
-        try {
-          const s = await fsp.stat(path.join(o.userData, e.name));
-          if (s.size > BIG) { stat.skipped++; stat.tooBig++; if (stat.bigNames.length < 20) stat.bigNames.push(`studio/${e.name}`); continue; }
-          await fsp.mkdir(path.join(tmp, 'studio'), { recursive: true });
-          await copyShared(path.join(o.userData, e.name), path.join(tmp, 'studio', e.name));
-          stat.files++; stat.bytes += s.size;
-        } catch { stat.failed++; if (stat.failedNames.length < 20) stat.failedNames.push(`studio/${e.name}`); }
-      }
-      await fsp.writeFile(path.join(tmp, 'backup.json'), JSON.stringify({ time: new Date(at).toISOString(), files: stat.files, bytes: stat.bytes, skipped: stat.skipped, failed: stat.failed, tooBig: stat.tooBig, notCopied: [...stat.bigNames, ...stat.failedNames] }, null, 2) + '\n');
-      await fsp.rename(tmp, path.join(dir, name));
-    } catch (e) {
-      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
-      const code = (e && e.code) || '';
-      return fail(code === 'ENOSPC' ? 'The backup could not be written: the disk is full.' : code === 'EPERM' || code === 'EACCES' || code === 'EROFS' ? `The backup could not be written: Studio is not allowed to write to ${dir} (${code}).` : `The backup could not be written (${code || emsg(e)}).`);
-    }
-    // Keep the newest few (Settings). Only folders this function created (by name pattern) are ever removed, and only
-    // in this computer's own folder.
-    const all = await listBackups(dir);
-    const removed = [];
-    for (const b of all.slice(keepCount(o)).filter(x => pkey(x.file) !== protect)) { try { await fsp.rm(b.file, { recursive: true, force: true }); removed.push(b.name); } catch { /* next time */ } }
-    o.audit('data.backup', { folder: path.join(dir, name), files: stat.files });
-    // tooBig/failed: chats that are NOT in this backup. The window has to say so, a plain "Backup created" would mislead.
-    return { ok: true, folder: path.join(dir, name), files: stat.files, bytes: stat.bytes, skipped: stat.skipped, failed: stat.failed, tooBig: stat.tooBig, notCopied: [...stat.bigNames, ...stat.failedNames], removed };
-  })().catch(e => fail(emsg(e)));
-  backupRunning = job;
-  job.then(() => { if (backupRunning === job) backupRunning = null; });
-  return job;
-}
-
-// The backup folder: chosen once (a OneDrive or Google Drive folder keeps the backups off this disk), checked here.
-async function setBackupFolder(p, o) {
-  o = opts(o);
-  if (!o.settings || typeof o.settings.set !== 'function') return fail('Studio settings are not available.');
-  const raw = isObj(p) && typeof p.path === 'string' ? p.path.trim() : '';
-  if (!raw) { o.settings.set('data.backupFolder', ''); return { ok: true, folder: '' }; }
-  if (!path.isAbsolute(raw) || raw.length > 500 || /[\u0000-\u001f]/.test(raw)) return fail('Choose a full folder path.');
-  const dir = path.resolve(raw);
-  let st = null;
-  try { st = await fsp.stat(dir); } catch { /* checked below */ }
-  if (!st || !st.isDirectory()) return fail(`That folder does not exist: ${dir}`);
-  const bad = badBackupPlace(path.join(dir, SHARED_SUB), o);
-  if (bad) return fail(bad);
-  // Writable? A test file that is removed at once.
-  const probe = path.join(dir, `.zot-studio-write-test-${process.pid}`);
-  try { await fsp.writeFile(probe, 'x'); await fsp.rm(probe, { force: true }); } catch (e) { return fail(`Studio cannot write to that folder (${(e && e.code) || 'error'}): ${dir}`); }
-  o.settings.set('data.backupFolder', dir);
-  o.audit('data.backupFolder', { folder: dir });
-  return { ok: true, folder: dir, backupsDir: backupTarget(o).dir };
-}
-
-// Copies what is missing, never replaces a file that is there. Returns counts.
-async function copyMissing(src, dst, stat) {
-  let ents;
-  try { ents = await fsp.readdir(src, { withFileTypes: true }); } catch { return; }
-  await fsp.mkdir(dst, { recursive: true });
-  for (const e of ents) {
-    const from = path.join(src, e.name);
-    const to = path.join(dst, e.name);
-    if (e.isDirectory()) await copyMissing(from, to, stat);
-    else if (e.isFile()) {
-      if (NEVER_COPY.test(e.name)) continue;
-      try { await fsp.copyFile(from, to, fs.constants.COPYFILE_EXCL); stat.added++; } catch (err) { if (err && err.code === 'EEXIST') stat.kept++; else stat.failed++; }
-    }
-  }
-}
-async function readJsonCapped(file) {
-  try { const st = await fsp.stat(file); if (st.size > MAX_STATE) return { tooBig: true }; return { v: JSON.parse(await fsp.readFile(file, 'utf8')) }; } catch (e) { return { missing: e && e.code === 'ENOENT', bad: !(e && e.code === 'ENOENT') }; }
-}
-
-// Restore adds what is missing and never overwrites: chats, attachments, projects, titles, settings and drafts that
-// exist here stay as they are. A fresh backup of the current state is made first, so even a restore can be undone.
-let restoreRunning = null;
-function restoreBackup(p, o) {
-  o = opts(o);
-  if (!o.userData) return Promise.resolve(fail('The Studio data folder is not known.'));
-  if (!o.restoreState) return Promise.resolve(fail('Restoring is not available.'));
-  if (restoreRunning) return Promise.resolve(fail('A restore is already running.'));
-  const job = (async () => {
-    const want = isObj(p) && typeof p.file === 'string' ? p.file : '';
-    const b = (await allBackups(o)).find(x => pkey(x.file) === pkey(want));
-    if (!b) return fail('That backup is not in the list any more. Look at the list again.');
-    const safety = await backupNow({ protect: b.file }, o);
-    if (!safety.ok) return fail('Nothing was restored: a backup of the current state has to be made first, and it failed: ' + safety.error);
-    if (!fs.existsSync(b.file)) return fail('That backup was removed meanwhile. Nothing was restored.');
-    const chats = { added: 0, kept: 0, failed: 0 };
-    const media = { added: 0, kept: 0, failed: 0 };
-    await copyMissing(path.join(b.file, 'sessions'), path.join(o.home, 'sessions'), chats);
-    await copyMissing(path.join(b.file, 'media'), path.join(o.userData, 'media'), media);
-    let stateRes = { projects: 0, entries: 0 };
-    const st = await readJsonCapped(path.join(b.file, 'studio', 'studio-state.json'));
-    if (st.v) stateRes = await o.restoreState(st.v) || stateRes;
-    let draftsAdded = 0;
-    const dr = await readJsonCapped(path.join(b.file, 'studio', 'drafts.json'));
-    if (dr.v && o.restoreDrafts) draftsAdded = (await o.restoreDrafts(dr.v)) || 0;
-    o.audit('data.restore', { from: b.file, chats: chats.added, projects: stateRes.projects });
-    return {
-      ok: true, from: b.file, safety: safety.folder,
-      chatsAdded: chats.added, chatsKept: chats.kept, mediaAdded: media.added, failed: chats.failed + media.failed,
-      projectsAdded: stateRes.projects, entriesAdded: stateRes.entries, draftsAdded,
-      stateMissing: !st.v, stateUnreadable: !!(st.bad || st.tooBig),
-    };
-  })().catch(e => fail(emsg(e)));
-  restoreRunning = job;
-  job.then(() => { if (restoreRunning === job) restoreRunning = null; });
-  return job;
-}
-
-// Daily backup while Studio runs: checked shortly after start and every hour; it backs up when this computer's
-// newest backup is a day old. A failure stays visible as a banner until a backup works again.
-let lastAuto = null;
-let autoTimers = [];
-async function autoBackupTick(_p, o) {
-  o = opts(o);
-  if (!o.userData) return { ok: true, skipped: 'no data folder' };
-  if (!setting(o, 'data.autoBackup', true)) return { ok: true, skipped: 'off' };
-  const mine = await listBackups(backupTarget(o).dir);
-  const newest = mine[0] ? Date.parse(mine[0].time) : 0;
-  if (newest && Date.now() - newest < DAY) return { ok: true, skipped: 'recent', newest: mine[0].time };
-  const r = await backupNow({}, o);
-  lastAuto = { at: new Date().toISOString(), ok: !!r.ok, error: r.ok ? undefined : r.error, folder: r.folder, files: r.files };
-  if (r.ok) { if (o.clearNotice) o.clearNotice('backup'); } else if (o.notice) o.notice('backup', 'warn', `The automatic backup did not work: ${r.error} Settings, Data & backup shows the details.`);
-  o.emit('data:backup', lastAuto);
-  return r;
-}
-function startAutoBackup(ctx) {
-  if (ctx && ctx.testing && !process.env.ZOT_STUDIO_TEST_AUTOBACKUP) return;
-  const tick = () => { autoBackupTick({}, fromCtx(ctx)).catch(() => {}); };
-  const first = setTimeout(tick, ctx && ctx.testing ? 1500 : 2 * 60 * 1000);
-  const every = setInterval(tick, 60 * 60 * 1000);
-  for (const t of [first, every]) if (t.unref) t.unref();
-  autoTimers = [first, every];
-}
+/* ------------------------------------------------------------------ data, backups (backup.cjs), audit */
+// backup.cjs takes complete options: these complete what the window or a test hands over.
+const withOpts = (fn) => (p, o) => fn(p, opts(o));
+// The window cannot name a reason: only backupForUpdate writes one into backup.json.
+const backupNow = (p, o) => bk.backupNow({ ...(isObj(p) ? p : {}), reason: undefined }, opts(o));
+const dataInfo = withOpts(bk.dataInfo), restoreBackup = withOpts(bk.restoreBackup);
+const setBackupFolder = withOpts(bk.setBackupFolder), autoBackupTick = withOpts(bk.autoBackupTick);
+const allBackups = (o) => bk.allBackups(opts(o)), machineName = bk.machineName;
+// When an update is ready (updates.cjs, through ctx.backupForUpdate): with the options of the running app.
+let appCtx = null;
+function backupForUpdate(version, o) { return bk.backupForUpdate(version, opts(o || fromCtx(appCtx))); }
 
 async function openFolder(p, o) {
   o = opts(o);
@@ -1671,7 +1369,7 @@ async function openFolder(p, o) {
   else if (p.which === 'zotHome') dir = o.home;
   else if (p.which === 'logs') dir = o.logsDir || path.join(o.home, 'logs'); // Studio's own log folder when the app provides one
   else if (p.which === 'studio') dir = o.userData;
-  else if (p.which === 'backups') { dir = o.userData ? backupTarget(o).dir : null; create = true; }
+  else if (p.which === 'backups') { dir = o.userData ? bk.backupTarget(o).dir : null; create = true; }
   else if (p.which === 'skills') { dir = path.join(o.home, 'skills'); create = true; }
   else if (p.which === 'skill') {
     // Only the folder of a discovered skill can be opened.
@@ -1843,14 +1541,15 @@ function register(handle, ctx) {
       try { return await fn(isObj(payload) ? payload : {}, fromCtx(ctx)); } catch (e) { return fail(emsg(e)); }
     });
   }
-  startAutoBackup(ctx);
+  appCtx = ctx;
+  bk.startAutoBackup(!!(ctx && ctx.testing), () => opts(fromCtx(ctx)));
 }
 
 module.exports = {
   register, dispose, CHANNELS,
   overview, providers, setKey, signOut, login, loginCancel, models, getConfig, setConfig,
   skills, setSkillEnabled, readSkill, mcp, mcpAdd, mcpSet, mcpRemove,
-  instructions, readText, writeText, studioGet, studioSet, dataInfo, backupNow, restoreBackup, setBackupFolder, autoBackupTick, allBackups, machineName, openFolder, audit, limits,
+  instructions, readText, writeText, studioGet, studioSet, dataInfo, backupNow, backupForUpdate, restoreBackup, setBackupFolder, autoBackupTick, allBackups, machineName, openFolder, audit, limits,
   // helpers, exported for tests
   readJson, updateJson, parseFrontmatter, splitCommand, checkKey, maskSecret, defaultHome, credShape, maskArgs, jsonStyle, safeUrl, scrubText, looksSecret, lossyNumbers, claudeWindows, chatgptWindows,
 };

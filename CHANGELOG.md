@@ -1,0 +1,77 @@
+# Changelog
+
+What changed in each version of Zot Studio, newest first. Every release publishes its section as the release notes.
+
+## Unreleased
+
+## 1.5.0-beta.1 - 2026-12-12
+
+- Every release now runs automatic checks first (code mistakes, file sizes and the full test suite). A failing check stops the release.
+- One part of Studio now starts zot. If your zot is older than 0.4.86, Studio warns you. It was tested with 0.4.86, and the checks also use recorded output of zot 0.5.0.
+- A backup is made when an update has been downloaded. The update installs only after that backup is done (or after 30 minutes if it hangs).
+- At the first start of a new version, the state file is copied aside as `studio-state.before-<version>.json`. The newest 3 copies are kept.
+- The installed app checks its own code: it only loads from its own packed files and ignores `NODE_OPTIONS` and `--inspect`.
+- This changelog.
+- A beta update channel (Settings, About, Update channel). Beta gets new versions first; Stable stays the default and is checked every 30 minutes, Beta every 5 minutes.
+
+## 1.4.1 - 2026-12-11
+
+- A static site opened by its short Windows path was answered with 404 for every file in the dev server. Fixed.
+- The public copy of the code is always published under the generic GitHub address, even if git author settings are set in the environment.
+
+## 1.4.0 - 2026-12-11
+
+- Updates are signed. Studio only installs an update that carries the publisher's signature, and ignores unsigned releases.
+- The old unused screens and code are gone, and the public documentation is tidied up.
+- The public copy of the code is built and tested automatically on Windows.
+
+## 1.3.3 - 2026-12-08
+
+- The list of sites in the dev server stays current: it refreshes when the panel opens, when a run ends and when a new site file appears. Before, a site made by you, another program or a task in a list could be missing.
+- Choose folder... lets you add a site folder that Studio does not find by itself. You can remove it from the list again.
+- A failed look at the project keeps the list that was there instead of emptying it.
+
+## 1.3.2 - 2026-12-07
+
+- Studio warns you when zot runs a different model than the one you chose. Before, this was invisible.
+- The warning also shows as a note on the task or the plan that was running.
+
+## 1.3.1 - 2026-12-07
+
+- Continue right after Stop runs the stopped task again. Before, it could fail the list.
+- Plan with AI on a full list (50 tasks) is refused up front instead of failing with a wrong reason, and a list that fills up while zot plans says so.
+
+## 1.3.0 - 2026-12-07
+
+- Task lists: a queue of tasks for each project that runs one task at a time. Pause, Skip and Stop are available.
+- Write the tasks yourself or let zot plan them (Plan with AI). The plan is read-only.
+- Run each task in its own chat, or all of them in one chat.
+- A zot error or a failing project check stops the list and asks you to Retry or Skip and continue.
+- A task that was running when Studio closed is marked failed, and nothing starts by itself.
+
+## 1.2.0 - 2026-12-07
+
+- Choose a backup folder in Settings (for example OneDrive, Google Drive or a USB drive). Each computer gets its own subfolder there.
+- A backup is made every day while Studio is open, and you choose how many backups to keep.
+- Backups now include attachments. Your zot login is never copied.
+- Restore makes a safety backup first and only adds what is missing; nothing is replaced.
+
+## 1.1.1 - 2026-12-07
+
+- Releases also bring the public copy of the source in line and tag that exact commit.
+- The public copy is scanned for secrets and for private names before anything is published.
+
+## 1.1.0 - 2026-12-07
+
+- First release with automatic updates. Studio checks for a new version about every 5 minutes, downloads it, verifies it and installs it when it is idle, when you press Restart now, or when you close Studio.
+- Awareness: Studio tells zot what you changed in your files, what you are looking at, and what other chats are doing. It warns before zot overwrites a file you changed.
+- Pause and resume a running chat, budget warnings, costs, project settings and automatic checks.
+- Try another model, named dev servers, and the dev server follows the site of the open chat.
+- Usage and limits panel, a dev server for new sites, and readable live progress.
+- Fixes for data safety, security and reliability found in a full test round.
+
+## 1.0.0 - 2026-11-27
+
+- First version: a Windows desktop window for zot, where every chat message starts a real zot run.
+- Projects and chats, Git and GitHub, a dev server, a live preview with responsive checks, and settings.
+- A Windows installer.

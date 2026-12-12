@@ -84,7 +84,6 @@
 (async () => {
   const out = [];
   window.__toasts = [];
-  const orig = window.__zsToast;
   // The project's task budget is $1; this task costs $3: a warning, and zot keeps going to the end.
   const ta = T.q('.composer textarea');
   T.type(ta, 'An expensive task [cost:3] [costwait:1500]'); await T.sleep(200);

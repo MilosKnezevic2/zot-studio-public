@@ -1,0 +1,22 @@
+{
+  "electron/main.cjs": 1261,
+  "electron/services/awareness.cjs": 805,
+  "electron/services/devserver.cjs": 1400,
+  "electron/services/git.cjs": 2054,
+  "electron/services/github.cjs": 560,
+  "electron/services/sitecheck.cjs": 733,
+  "electron/services/store.cjs": 1210,
+  "electron/services/tasks.cjs": 470,
+  "electron/services/zotcfg.cjs": 1556,
+  "src/app/App.jsx": 965,
+  "src/app/Chat.jsx": 988,
+  "src/app/GitUI.jsx": 1829,
+  "src/app/Lab.jsx": 670,
+  "src/app/PreviewUI.jsx": 1967,
+  "src/app/Settings.jsx": 2318,
+  "src/mockup/Chat.jsx": 416,
+  "src/mockup/Lab.jsx": 483,
+  "src/mockup/Media.jsx": 630,
+  "src/mockup/Mockup.jsx": 430,
+  "src/mockup/Settings.jsx": 1772
+}

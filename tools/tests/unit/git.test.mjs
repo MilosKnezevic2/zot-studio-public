@@ -942,6 +942,10 @@ test('error messages: raw git text becomes plain English, secrets are masked', a
   }
   const t = bad(await G.explain({ code: -1, stdout: '', stderr: '', timedOut: true }, null), 'timedOut');
   ok(/too long/i.test(t.error), t.error);
+  // a local command (commit, add, status) that runs out of time has nothing to do with the internet
+  ok(!/internet/i.test(t.error), 'local timeout without internet hint: ' + t.error);
+  const tn = bad(await G.explain({ code: -1, stdout: '', stderr: '', timedOut: true, net: true }, null), 'timedOut');
+  ok(/internet/i.test(tn.error), 'fetch/pull/push timeout keeps the internet hint: ' + tn.error);
   eq(bad(await G.explain({ code: -1, stdout: '', stderr: '', spawnError: 'ENOENT' }, null), 'missing').missing, 'git', 'missing git');
   const unknown = bad(await G.explain({ code: 1, stdout: '', stderr: 'hint: something\nfatal: weird thing happened with token=abcdef123456' }, null));
   ok(/weird thing happened/.test(unknown.error) && unknown.error.indexOf('abcdef123456') === -1, 'fallback: ' + unknown.error);

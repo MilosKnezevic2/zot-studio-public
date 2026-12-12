@@ -22,7 +22,7 @@ Rules for every phase:
 | Phase | What | State |
 |---|---|---|
 | 0 | Clean-up, signed updates, CI | released as 1.4.0 (2026-12-11) |
-| 1 | Stabilisation release 1.5.0 | planned in detail, ready to start |
+| 1 | Stabilisation release 1.5.0 | built and checked as 1.5.0-beta.1 (2026-12-12); not pushed or published, waits for the owner |
 | 2 | Foundation for growth | designed, plan written after Phase 1 |
 | 3 | Remote access from a phone | designed, waits for owner decisions D3, D8 to D10 |
 | 4 | Product features (list below) | ideas, owner picks the order |
@@ -48,6 +48,21 @@ Plan: `docs/superpowers/plans/2026-12-11-phase1-stabilisation.md` (7 tasks).
 5. **CHANGELOG.md**, also the source of release notes.
 6. **Beta channel.** New versions reach the owner first, everyone else when they have run well.
 7. **Final round**, then 1.5.0-beta.1, a watched self-update to beta.2, then 1.5.0.
+
+Measured in the final round (2026-12-12, version 1.5.0-beta.1):
+
+- `npm run check`: lint and size ok, 24 of 24 unit suites green in 8 minutes.
+- Packaged app: installer `Zot-Studio-Setup-1.5.0-beta.1.exe` (107,612,833 bytes) built in 83 seconds; fuses 8/8, extension without Node 18/18,
+  packed smoke test 6/6, tamper check 9/9.
+- `tools\release.bat --beta --dry-run`: checks, build and signing pass; it lists the three `gh` commands it would run and pushes nothing.
+- Three rounds of unit suites plus app tests a11 to a18 (about 98 minutes): unit 24/24 suites in round 1, 23 of 24 in round 2
+  (git2 H, "file is locked", 58/59) and 23 of 24 in round 3 (store E05, 44/45; passed 45/45 alone). App tests, all three rounds:
+  a11 33, a12 31, a13 48 (49 PASS lines), a14 34, a15 20/20, a16 34/34, a18 13/13 every round; a17 78/78 in rounds 1 and 2, 76/78 in
+  round 3 and twice alone (S6, one chat while the person writes: "This chat is already working"). Cause: a test race, not an app
+  bug. When Pause lands while the task's zot is already running, Pause freezes that run as designed and the chat stays busy; S6
+  only expected the other path. Fixed in the test: a17 79/79 three times alone, a16 34/34, unit tasks 31/31. git2 H
+  failed once alone ("file is locked" under load) and passed 59/59 on the next run.
+- a12 now expects the "You stay on this beta" text on a beta version and its absence on a stable one.
 
 ## Phase 2: foundation for growth
 

@@ -1,7 +1,7 @@
 // b2 suite, part A: every Git action end to end against a local bare remote.
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, test, ok, eq, bad, good, raw, rawOk, rawCommit, mkRepo, mkBare, team, matePush, assertLocalOrigin, write, read, exists, snapshot, diffSnap, lines, note, dir } from './git2-lib.mjs';
+import { git, test, ok, eq, bad, good, raw, rawOk, rawCommit, mkRepo, team, matePush, assertLocalOrigin, write, read, exists, snapshot, diffSnap, lines, note } from './git2-lib.mjs';
 
 test('A commit messages: empty, spaces, 5000 chars, multi-line, unicode, leading dash, leading hash', async () => {
   const d = await mkRepo('a-msg');

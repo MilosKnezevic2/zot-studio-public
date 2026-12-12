@@ -1,4 +1,4 @@
-# Builds the UI and runs the unit tests on every push and pull request to the public repository.
+# Lints, checks file sizes, builds the UI and runs the unit tests on every push and pull request to the public repository.
 # The private working copy has the same file; the condition below keeps it from running there.
 name: CI
 
@@ -22,6 +22,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: File sizes
+        run: npm run size
       - run: npx vite build
       - name: Unit tests
         run: npm test

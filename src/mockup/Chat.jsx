@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronRight, CircleCheck, LoaderCircle, FileText, Search, FilePen, Terminal, MonitorSmartphone, Bot, Copy, Paperclip,
   ArrowUp, Square, ChevronDown, Check, Smartphone, Tablet, Laptop, Monitor, Upload, GitPullRequest, GitMerge, Undo2,

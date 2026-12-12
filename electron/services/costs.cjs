@@ -277,7 +277,7 @@ function register(handle, c) {
 function dispose() { cache.clear(); pending.clear(); }
 
 module.exports = {
-  register, dispose, report, monthCost, csv, monthRange, monthOf,
+  register, dispose, report, monthCost, csv, monthRange, monthOf, fileEntry,
   _setCtx: (c) => { ctx = c; },
   _clearCache: () => { cache.clear(); pending.clear(); },
 };

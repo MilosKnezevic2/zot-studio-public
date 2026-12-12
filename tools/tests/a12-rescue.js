@@ -1,5 +1,5 @@
 // a12: "Try another model" after a failed run, named dev servers in "Running now", "Stop it and start this one"
-// for a port held by another of Studio's servers, the update folder in Settings and the update banner.
+// for a port held by another of Studio's servers, the update folder in Settings, the update banner and the update channel.
 // Throwaway profile and folders (app-bg.bat), the scripted stand-in for zot, ports 4751-4759. Nothing real is touched.
 // ---
 (async () => {
@@ -120,6 +120,36 @@
   const urow = await T.until(() => T.qa('.zs-win .zs-row').find(r => ((r.querySelector('.zs-row-l') || {}).textContent || '').trim() === 'Automatic updates'), 6000);
   const utext = urow ? urow.textContent : '';
   out.push(T.ok('Settings, About shows the downloaded version and Restart now', /Version 9\.9\.0 is downloaded/.test(utext) && /Restart now/.test(utext) && /Check now/.test(utext) && !/folder/i.test(utext), utext.slice(0, 200)));
+  // Beta channel: the stand-in also has a beta pointer (beta/latest.yml -> 9.10.0-beta.1). Stable never asked for it.
+  const sel = await T.until(() => T.q('.zs-win select[aria-label="Update channel"]'), 6000);
+  const crow = sel && sel.closest('.zs-row');
+  // On a beta version the Stable row says the person stays on this beta; on a stable version it must not.
+  const appInfo = await window.zot.invoke('app:info', {});
+  const onBeta = /-beta\./.test(String(appInfo.version || ''));
+  const rowText = crow ? crow.textContent : '';
+  const stayText = /You stay on this beta until a newer stable version is out\./.test(rowText);
+  out.push(T.ok('About has the Update channel row: Stable or Beta (early versions), Stable chosen (' + (onBeta ? 'beta version: shows the stay-on-beta text' : 'stable version: no stay-on-beta text') + ')', !!sel && sel.value === 'stable' && [...sel.options].map(o => o.textContent).join('|') === 'Stable|Beta (early versions)' && /Beta gets new versions first\. They may have bugs\./.test(rowText) && (onBeta ? stayText : !/You stay on this beta/.test(rowText)), rowText));
+  const ptr = (l) => (l && l.hits ? l.hits.filter(h => h === 'beta/latest.yml').length : -1);
+  const log0 = await window.zot.invoke('update:testLog', {});
+  out.push(T.ok('on Stable the beta pointer was never asked for', log0.ok && log0.hits.includes('latest.yml') && ptr(log0) === 0, JSON.stringify(log0).slice(0, 200)));
+  const pick = (v) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, v); sel.dispatchEvent(new Event('change', { bubbles: true })); };
+  if (sel) pick('beta');
+  const bb = await T.until(() => { const b = T.q('[data-notice=update]'); return b && /9\.10\.0-beta\.1 is downloaded/.test(b.textContent) ? b : null; }, 15000);
+  out.push(T.ok('switching to Beta checks at once: the beta is downloaded and the banner names it', !!bb, (T.q('[data-notice=update]') || {}).textContent || 'no banner'));
+  const lb = await window.zot.invoke('update:last', {});
+  const sb = await window.zot.invoke('cfg:studioGet', {});
+  out.push(T.ok('the setting is saved and update:last says channel beta, from beta, 9.10.0-beta.1 ready', sb.settings && sb.settings['update.channel'] === 'beta' && lb.last && lb.last.channel === 'beta' && lb.last.from === 'beta' && lb.last.readyVersion === '9.10.0-beta.1', JSON.stringify(lb.last).slice(0, 240)));
+  const urow2 = T.qa('.zs-win .zs-row').find(r => ((r.querySelector('.zs-row-l') || {}).textContent || '').trim() === 'Automatic updates');
+  out.push(T.ok('Settings, About shows the downloaded beta', !!urow2 && /Version 9\.10\.0-beta\.1 is downloaded/.test(urow2.textContent), urow2 ? urow2.textContent.slice(0, 160) : ''));
+  // Back to Stable: one check at once, and the beta pointer is not asked for again.
+  const log1 = await window.zot.invoke('update:testLog', {});
+  if (sel) pick('stable');
+  let ls = null;
+  for (let i = 0; i < 60; i++) { ls = await window.zot.invoke('update:last', {}); if (ls.last && ls.last.channel === 'stable') break; await T.sleep(250); }
+  await T.sleep(2000);
+  const log2 = await window.zot.invoke('update:testLog', {});
+  out.push(T.ok('back on Stable: checked at once from the stable release, no further beta pointer request', !!(ls && ls.last) && ls.last.channel === 'stable' && ls.last.from === 'stable' && ls.last.latest === '9.9.0' && ptr(log1) >= 1 && ptr(log2) === ptr(log1) && log2.hits.length > log1.hits.length,
+    JSON.stringify({ before: ptr(log1), after: ptr(log2), n1: log1.hits && log1.hits.length, n2: log2.hits && log2.hits.length, last: ls && ls.last && { channel: ls.last.channel, from: ls.last.from, latest: ls.last.latest } })));
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await T.sleep(400);
   out.push(T.health('updates'));

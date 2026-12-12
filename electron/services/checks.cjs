@@ -12,8 +12,8 @@
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const zcli = require('../zot-cli.cjs');
 
 let ctx = null;
 const jobs = new Map(); // key -> { kind, child, stopped }
@@ -229,11 +229,7 @@ async function runReview({ projectId, cwd, chatKey, devUrl, provider, model }) {
   return out;
 }
 
-function spawnZot(args, opts) {
-  const fake = ctx.testing && process.env.ZOT_STUDIO_FAKE_ZOT && !process.env.ZOT_STUDIO_NO_ZOT ? process.env.ZOT_STUDIO_FAKE_ZOT : '';
-  if (fake) return spawn(process.execPath, [fake, ...args], { ...opts, env: { ...opts.env, ELECTRON_RUN_AS_NODE: '1' } });
-  return spawn(ctx.zotPath(), args, opts);
-}
+const spawnZot = (args, opts) => zcli.spawnZot(args, opts);
 async function readZotCfg() {
   try { return JSON.parse((await fsp.readFile(path.join(ctx.paths.zotHome, 'config.json'), 'utf8')).replace(/^\uFEFF/, '')) || {}; } catch { return {}; }
 }

@@ -1,7 +1,7 @@
 // Task lists: per project, jobs for zot that run one at a time (electron/services/tasks.cjs does the running).
 // TasksPanel is the side panel (write, plan with AI, review, reorder, start, pause, skip, stop); TaskStrip is the line
 // above the message box that shows the current task in every chat of the project.
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   X, Sparkles, Play, Pause, SkipForward, Square, Trash2, GripVertical, Plus, RotateCcw, LoaderCircle, CircleX, CircleDashed,
   MessageSquare, CircleCheck, CircleSlash, Hourglass, ListTodo,

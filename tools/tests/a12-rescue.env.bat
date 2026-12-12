@@ -1,4 +1,4 @@
-rem a12: a fake newer release (version 9.9.0) served by a local stand-in for GitHub Releases (stops by itself).
+rem a12: a fake newer release (9.9.0) and a beta behind the beta pointer (9.10.0-beta.1), served by a local stand-in for GitHub Releases (stops by itself).
 call %~dp0ui-build.env.bat
 set ZOT_STUDIO_TEST_TIMEOUT=150000
 set ZOT_STUDIO_TEST_UPDATES=1

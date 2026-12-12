@@ -1,7 +1,7 @@
 // The real dev server, live preview and responsive testing UI.
 // Look and layout come from the approved mockup (src/mockup/Preview.jsx, Panels.jsx, StatusBar.jsx);
 // the page is the person's own site from their dev server, shown in an Electron <webview>.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft, ArrowRight, RotateCw, Lock, ExternalLink, Smartphone, Tablet, Laptop, Monitor, Plus, Check, TriangleAlert,

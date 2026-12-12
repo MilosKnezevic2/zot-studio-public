@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const { pathToFileURL } = require('url');
 const z = require('../zot.cjs');
+const zcli = require('../zot-cli.cjs');
 
 const MAX_RUNS = 6;
 const MAX_ATTACH = 12;
@@ -59,13 +60,9 @@ function killTree(pid) {
 
 let ctx = null;
 const st = () => ctx.state();
-// Automated tests can swap zot for a scripted stand-in, so they never spend tokens.
-const usesFake = () => (ctx.testing && process.env.ZOT_STUDIO_FAKE_ZOT && !process.env.ZOT_STUDIO_NO_ZOT ? process.env.ZOT_STUDIO_FAKE_ZOT : '');
-function spawnZot(args, opts) {
-  const fake = usesFake();
-  if (fake) return spawn(process.execPath, [fake, ...args], { ...opts, env: { ...opts.env, ELECTRON_RUN_AS_NODE: '1' } });
-  return spawn(ctx.zotPath(), args, opts);
-}
+// Locating zot, the scripted stand-in of tests (never spends tokens) and the start itself: zot-cli.cjs.
+const usesFake = () => zcli.fakeScript();
+const spawnZot = (args, opts) => zcli.spawnZot(args, opts);
 const awareness = () => require('./awareness.cjs');
 const runs = new Map(); // runId -> { proc, chatKey, pid, started, cwd, sessionPath, alias, prompt, projectId, parent, stopped }
 
@@ -1208,5 +1205,5 @@ function dispose() { try { if (watcher) watcher.close(); } catch { /* closing */
 module.exports = {
   register, stopAll, dispose, createProject, updateProject, removeProject, listProjects, checkMissing, listChats, loadChat, setMeta, removeChat, forkChat, searchChats,
   attach, listMedia, removeMedia, mediaRekey, startRun, stopRun, listRuns, chatBusy, onRunEnd,
-  projectFor: (cwd) => projectFor(cwd), _setCtx: (c) => { ctx = c; }, norm, inside, cleanSub, guessApp, settleApp, projectSettingsPatch, pauseRun, watchBudget, safeName, folderNameProblem, cleanLabel, cutLabel, chatTitle, MAX_RUNS, MAX_ATTACH,
+  projectFor: (cwd) => projectFor(cwd), _setCtx: (c) => { ctx = c; }, norm, inside, cleanSub, guessApp, settleApp, projectSettingsPatch, pauseRun, watchBudget, safeName, folderNameProblem, cleanLabel, cutLabel, chatTitle, normalizeEvent, MAX_RUNS, MAX_ATTACH,
 };

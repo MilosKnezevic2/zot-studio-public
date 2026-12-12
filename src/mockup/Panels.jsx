@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  X, ExternalLink, RotateCw, ArrowLeft, Lock, Smartphone, Tablet, Laptop, Monitor, Plus, Check, TriangleAlert,
+  X, ExternalLink, Smartphone, Tablet, Laptop, Monitor, Plus, Check, TriangleAlert,
   CircleCheck, Sparkles, Upload, Undo2, GitBranch, GitPullRequest, GitMerge, Download, RefreshCw, Archive, ArchiveRestore,
-  RotateCcw, Trash2, Github, Maximize2, ScanSearch, MonitorSmartphone, Search, Save, AppWindow, Play, FilePen,
+  RotateCcw, Trash2, Github, MonitorSmartphone, Search, Save, FilePen,
   ArrowDownUp, GitCommitHorizontal, CircleDot,
 } from 'lucide-react';
-import { I, useSize, Tip, InfoDot, DiffStat, Modal, notify, openUrl } from './ui.jsx';
+import { I, useSize, Tip, InfoDot, Modal, openUrl } from './ui.jsx';
 import { GIT_ACTIONS } from './gitActions.js';
-import { changes as fileChanges, branches, commits } from './data.js';
-import { deviceLibrary, allDevices, loadMyDevices, saveMyDevices, DEFAULT_MY_DEVICES, defaultDevices, cleanDevices } from './devices.js';
+import { branches, commits } from './data.js';
+import { deviceLibrary, saveMyDevices, defaultDevices, cleanDevices } from './devices.js';
 import { fakeSiteHtml } from './fakeSite.js';
 
 const KIND_ICON = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor };

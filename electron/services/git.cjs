@@ -176,8 +176,11 @@ function git(args, opts) {
   // such files would never show up as changed and would never be committed.
   if (WIN) pre.push('-c', 'core.longpaths=true');
   if (o.literal) pre.unshift('--literal-pathspecs');
-  return run(file, pre.concat(args), o);
+  // net: the command talks to another computer, so a timeout there is worth an internet hint (and only there)
+  const net = NET_COMMANDS.has(String(args[0] || '')) || (args[0] === 'remote' && /^(set-head|update|prune|show)$/.test(String(args[1] || '')));
+  return run(file, pre.concat(args), o).then((r) => Object.assign(r, { net }));
 }
+const NET_COMMANDS = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote']);
 
 // ---------------------------------------------------------------- validation
 
@@ -303,7 +306,11 @@ async function explain(res, root) {
   const out = (error, extra) => Object.assign({ ok: false, error }, extra || {}, { detail });
 
   if (res.spawnError === 'ENOENT') return Object.assign(missing('git'), { detail });
-  if (res.timedOut) return out('Git took too long and was stopped. Check your internet connection and try again.', { timedOut: true });
+  if (res.timedOut) {
+    return out(res.net
+      ? 'Git took too long and was stopped. Check your internet connection and try again.'
+      : 'Git took too long and was stopped. A very large change or a virus scanner can slow it down. Try again.', { timedOut: true });
+  }
   if (/cannot lock ref '[^']*': unable to create '[^']*\.lock': (invalid argument|no such file or directory|filename too long)/.test(t)) {
     return out('Windows cannot store a branch with this name. Use letters, numbers, dashes and slashes, and keep it short.', { invalidName: true });
   }

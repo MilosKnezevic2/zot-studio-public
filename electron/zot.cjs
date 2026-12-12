@@ -101,7 +101,7 @@ async function indexSession(file) {
       if (!firstPrompt) firstPrompt = textOf(o.message.content);
     }
   }
-  let lastMeta = null, cost = 0, tokens = null, updated = null, compactions = 0;
+  let lastMeta = null, cost = 0, tokens = null, updated = null;
   const tailLines = tail.split('\n');
   for (const line of tailLines) {
     if (!line.startsWith('{')) continue;
@@ -112,7 +112,6 @@ async function indexSession(file) {
       cost = o.cumulative.cost_usd || 0;
       tokens = o.cumulative;
     } else if (o.type === 'message' && o.message?.time && Number.isFinite(Date.parse(o.message.time))) updated = o.message.time;
-    else if (o.type === 'compaction') compactions++;
   }
   if (!meta) return null;
   // A session written by another tool or damaged by a crash can hold anything: never let one odd field hide the chat.

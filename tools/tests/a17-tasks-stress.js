@@ -191,7 +191,21 @@
   let l = await window.__wait(A, l => l.tasks[0].status === 'done' && !!l.chatKey, 30000);
   out.push(T.ok('S6: task 1 made the list chat', !!l && /\.jsonl$/.test(l.chatKey || ''), l && l.chatKey));
   await I('tasks:pause', { projectId: A, pause: true });
-  await window.__wait(A, l => !l.tasks.some(t => t.status === 'running'), 20000);
+  // Task 2 starts the moment task 1 ends. If zot was still starting when Pause came, task 2 runs to its end; if zot
+  // was already running, Pause froze it and the list chat stays busy. Then the person lets just that run go on with
+  // the chat's own Pause button (run:pause). Either way the list stays paused and task 3 must not start.
+  let s = {}, how = 'ended on its own';
+  for (const t0 = Date.now(); Date.now() - t0 < 20000; await T.sleep(150)) {
+    const cur = await window.__get(A), t = cur.tasks.find(x => x.status === 'running');
+    const r = t && (await window.__runs()).find(x => x.runId === t.runId);
+    s = { t, frozen: !!(r && r.paused) };
+    if (!t || s.frozen) break;
+  }
+  if (s.t && s.frozen) { how = 'was frozen, went on from its chat'; await T.sleep(800); await I('run:pause', { runId: s.t.runId, chatKey: s.t.chatKey, pause: false }); }
+  const held = await window.__wait(A, l => !l.tasks.some(t => t.status === 'running'), 20000);
+  await T.sleep(400);
+  const still = await window.__get(A);
+  out.push(T.ok('S6: after Pause the running task ends and no new task starts', !!held && window.__st(still) === 'paused done,done,pending', how + ': ' + window.__st(still)));
   const chat = (await window.__get(A)).chatKey;
   const mine = await I('run:start', { chatKey: chat, sessionPath: chat, prompt: 'A question of my own [think:3000]', cwd: window.__folder, ...window.__M });
   out.push(T.ok('S6: the person writes in the list chat', mine && mine.ok, mine && mine.error));
@@ -212,7 +226,7 @@
 // ---
 (async () => {
   // S7: three projects against the limit of 6 runs.
-  const out = [], A = window.__A, B = window.__B, C = window.__C, I = window.__I;
+  const out = [], B = window.__B, C = window.__C, I = window.__I;
   const own = [];
   for (let i = 0; i < 5; i++) own.push(await I('run:start', { chatKey: 'new:own' + i + Date.now(), prompt: `My own chat ${i} [think:15000]`, cwd: window.__folder, ...window.__M }));
   out.push(T.ok('S7: five chats of the person run', own.every(r => r.ok), own.map(r => r.error).join('|')));

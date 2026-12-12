@@ -1,5 +1,5 @@
 // New project: where the folder comes from, and (always asked, right away) what happens with GitHub.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, FolderPlus, Github, HardDrive, Link2, Plus, Search, Lock, Globe, LoaderCircle, CircleCheck, TriangleAlert, CircleAlert, RefreshCw, Download } from 'lucide-react';
 import { I, Modal } from '../mockup/ui.jsx';
 import { api } from './api.js';

@@ -1,5 +1,5 @@
 // The conversation: thread, live work summary, composer, model picker, new-chat screen.
-import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight, CircleCheck, LoaderCircle, FileText, Search, FilePen, Terminal, MonitorSmartphone, Bot, Copy, Paperclip,
   ArrowUp, Square, ChevronDown, Check, Globe, Sparkles, Code2, SearchCheck, FolderSearch, Inbox, GitBranch, Brain, Gauge,
