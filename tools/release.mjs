@@ -52,14 +52,15 @@ if (sh('gh', ['--version']).status !== 0) die('the GitHub CLI (gh) is missing. I
 const dirty = sh('git', ['status', '--porcelain']).stdout.trim();
 if (dirty && !flag('--dry-run')) die('there are uncommitted changes. Commit first, so the release matches the code in git.');
 
-// The newest published version (the higher of the stable release and the beta pointer) must be lower than this one.
+// The newest published version must be lower than this one: for a beta the higher of the stable release and the beta
+// pointer, for a stable release the stable release only (release-plan.mjs newestPublished).
 const latest = sh('gh', ['release', 'view', '--repo', REPO, '--json', 'tagName', '--jq', '.tagName']);
 const pointer = sh('gh', ['release', 'view', POINTER_TAG, '--repo', REPO, '--json', 'tagName', '--jq', '.tagName']);
 const pointerExists = pointer.status === 0;
 if (beta && !pointerExists && !/not found/i.test(pointer.stderr || '')) die(`the ${POINTER_TAG} release could not be read: ${(pointer.stderr || '').trim().slice(0, 200)}`);
 const pointerYml = pointerExists ? sh('gh', ['release', 'download', POINTER_TAG, '--repo', REPO, '--pattern', 'latest.yml', '--output', '-']) : null;
 const betaPrev = pointerYml && pointerYml.status === 0 ? ((/^version:\s*(.+)$/m.exec(pointerYml.stdout) || [])[1] || '').trim() : '';
-const prev = newestPublished(latest.status === 0 ? latest.stdout.trim() : '', betaPrev);
+const prev = newestPublished(latest.status === 0 ? latest.stdout.trim() : '', betaPrev, { stable: !beta });
 const notHigher = higherProblem(version, prev);
 if (notHigher) {
   if (!flag('--dry-run')) die(notHigher);

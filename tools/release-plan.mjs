@@ -18,11 +18,13 @@ export function versionProblem(version, beta) {
   return /^\d+\.\d+\.\d+$/.test(v) ? '' : `package.json says "${v}". A stable release needs a version like 1.5.0; a beta (1.5.0-beta.1) needs --beta.`;
 }
 
-// The newest published version: the higher of the newest stable release (its tag) and the beta pointer's version.
+// The newest published version a release must beat. A beta: the higher of the newest stable release (its tag) and the
+// beta pointer's version. A stable release ({ stable: true }): the stable release only, so a hotfix (1.4.2) can go out
+// while a newer beta (1.5.0-beta.2) is published; beta copies take the higher of both and stay on the beta.
 // '' when nothing (readable) is published.
-export function newestPublished(stableTag, betaVersion) {
+export function newestPublished(stableTag, betaVersion, { stable = false } = {}) {
   const s = String(stableTag || '').replace(/^v/, '');
-  const b = String(betaVersion || '');
+  const b = stable ? '' : String(betaVersion || '');
   const sOk = cmpVersion(s, '0.0.0') !== null, bOk = cmpVersion(b, '0.0.0') !== null;
   if (sOk && bOk) return cmpVersion(b, s) === 1 ? b : s;
   return sOk ? s : bOk ? b : '';

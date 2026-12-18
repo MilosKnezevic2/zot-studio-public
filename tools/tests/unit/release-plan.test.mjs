@@ -31,6 +31,13 @@ await test('RP02 the newest published version is the higher of the stable releas
   eq(P.newestPublished('', ''), '', 'nothing published');
   eq(P.newestPublished('1.4.1', 'garbage'), '1.4.1', 'an unreadable pointer is left out');
 });
+await test('RP02b a stable release compares with stable only: a hotfix 1.4.2 is allowed while 1.5.0-beta.2 is out', async () => {
+  eq(P.newestPublished('1.4.1', '1.5.0-beta.2', { stable: true }), '1.4.1', 'the beta pointer is left out for stable');
+  eq(P.higherProblem('1.4.2', P.newestPublished('1.4.1', '1.5.0-beta.2', { stable: true })), '', 'hotfix 1.4.2 allowed');
+  ok(/already published/.test(P.higherProblem('1.4.1', P.newestPublished('v1.4.1', '1.5.0-beta.2', { stable: true }))), 'same stable refused');
+  eq(P.newestPublished('', '1.5.0-beta.1', { stable: true }), '', 'only a beta out: the first stable compares with nothing');
+  eq(P.newestPublished('1.4.1', '1.5.0-beta.2'), '1.5.0-beta.2', 'a beta still compares with both');
+});
 await test('RP03 a release must be higher than the newest published one, beta or stable', async () => {
   eq(P.higherProblem('1.5.0-beta.1', '1.4.1'), '');
   eq(P.higherProblem('1.5.0-beta.10', '1.5.0-beta.9'), '', 'beta.10 after beta.9');

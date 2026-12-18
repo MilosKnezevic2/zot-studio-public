@@ -24,7 +24,7 @@ Rules for every phase:
 | 0 | Clean-up, signed updates, CI | released as 1.4.0 (2026-12-11) |
 | 1 | Stabilisation release 1.5.0 | built and checked as 1.5.0-beta.1 (2026-12-12); not pushed or published, waits for the owner |
 | 2 | Foundation for growth | designed, plan written after Phase 1 |
-| 3 | Remote access from a phone | designed, waits for owner decisions D3, D8 to D10 |
+| 3 | Remote access from a phone | designed; owner decisions D3, D8 to D10 taken 2026-12-18 |
 | 4 | Product features (list below) | ideas, owner picks the order |
 
 ## Phase 0: clean-up and signed updates (released as 1.4.0)
@@ -123,11 +123,11 @@ Not planned yet. Ordered by how much they help a person per unit of work; the ow
 |---|---|---|---|
 | D1 | How often should Studio look for updates? | Stable every 30 minutes, beta every 5 | Phase 1, task 6 |
 | D2 | Beta channel as described, owner on beta? | Yes | Phase 1, task 6 |
-| D3 | Tailscale as the only way in for remote access (first version)? | Yes | Phase 3 |
+| D3 | Tailscale as the only way in for remote access (first version)? | Decided 2026-12-18: yes | Phase 3 |
 | D4 | Buy a code-signing certificate so Windows stops warning at install? | Decide after 1.5.0; compare offers then | any time |
 | D5 | The public repository's `main` may be ahead of the stable release (it also carries beta code)? | Yes | Phase 1, task 6 |
 | D6 | Which Phase 4 ideas first? | 1, 2 and 5 | after Phase 1 |
 | D7 | Run CI on the private repository too (uses GitHub Actions minutes), or rely on the local check? | Local check plus public CI | Phase 1, task 1 |
-| D8 | May a phone start runs that change files? | Yes, logged, with a banner on the computer | Phase 3 |
-| D9 | Git commit and push from the phone? | Later, each with a confirmation | Phase 3 |
-| D10 | Web app on the home screen, or a store app? | Web app | Phase 3 |
+| D8 | May a phone start runs that change files? | Decided 2026-12-18: yes, logged, with a banner on the computer | Phase 3 |
+| D9 | Git commit and push from the phone? | Decided 2026-12-18: later, each with a confirmation | Phase 3 |
+| D10 | Web app on the home screen, or a store app? | Decided 2026-12-18: web app | Phase 3 |

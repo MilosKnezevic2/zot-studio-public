@@ -4,6 +4,20 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-18
+
+The first stable version with everything from 1.5.0-beta.1 and 1.5.0-beta.2. What changed since 1.4.1:
+
+- A beta update channel (Settings, About, Update channel). Beta gets new versions first; Stable stays the default and is checked every 30 minutes, Beta every 5 minutes.
+- A backup is made when an update has been downloaded. The update installs only after that backup is done (or after 30 minutes if it hangs).
+- If an update download fails in an unexpected way (for example a virus scanner holds the file), Studio shows the error and tries again at the next check.
+- At the first start of a new version, the state file is copied aside as `studio-state.before-<version>.json`. The newest 3 copies are kept.
+- If your zot is older than 0.4.86, Studio warns you.
+- The installed app checks its own code: it only loads from its own packed files and ignores `NODE_OPTIONS` and `--inspect`.
+- When two Studio windows commit in the same project at the same moment, the message now says another Git program is using the folder, as for other Git locks.
+- Every release now runs automatic checks first (code mistakes, file sizes and the full test suite). A failing check stops the release.
+- This changelog.
+
 ## 1.5.0-beta.2 - 2026-12-17
 
 - If an update download fails in an unexpected way (for example a virus scanner holds the file), Studio shows the error and tries again at the next check. Before, it could stay on "Downloading" until Studio was restarted.
