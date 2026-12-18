@@ -7,8 +7,8 @@ import {
   ExternalLink, Lock, Signal, Wifi, BatteryFull, ChevronLeft, ChevronRight, Share, BookOpen, Copy, X, Square,
   LoaderCircle, Info, CircleCheck, CircleAlert, Sparkles, Smartphone,
 } from 'lucide-react';
-import { I, useSize, Toggle, Resizer, ErrorBoundary, useStoredNumber, setNotifier, copyText } from '../mockup/ui.jsx';
-import { deviceLibrary, loadMyDevices } from '../mockup/devices.js';
+import { I, useSize, Toggle, Resizer, ErrorBoundary, useStoredNumber, setNotifier, copyText } from '../ui/ui.jsx';
+import { deviceLibrary, loadMyDevices } from '../ui/devices.js';
 import { api } from './api.js';
 import {
   MIN_W, MAX_W, KIND_ICON, clampW, arr, str, originOf, cleanPath, joinUrl, pathOfUrl, pageKey, onPage, inPage,

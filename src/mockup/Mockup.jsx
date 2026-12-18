@@ -4,11 +4,11 @@ import {
   FileDiff, Monitor, GitBranch, PanelLeft, Search, SquarePen, CircleCheck, Images, MonitorSmartphone, Upload,
   GitPullRequest, Moon, LoaderCircle, Square, Play, CircleDot, Inbox, Check, FolderPlus, X, Terminal, Bot,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Kbd, Elapsed, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, Probe } from './ui.jsx';
-import { applyTheme, savedThemeId, getTheme } from './themes.js';
+import { I, Pop, MenuItem, Kbd, Elapsed, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, Probe } from '../ui/ui.jsx';
+import { applyTheme, savedThemeId, getTheme } from '../ui/themes.js';
 import SettingsModal from './Settings.jsx';
 import { projects as seedProjects, chats as seedChats, changes as fileChanges, modelGroups } from './data.js';
-import { loadMyDevices } from './devices.js';
+import { loadMyDevices } from '../ui/devices.js';
 import Sidebar from './Sidebar.jsx';
 import StatusBar from './StatusBar.jsx';
 import { GitPanel, DeviceManager, ResponsiveBoard } from './Panels.jsx';

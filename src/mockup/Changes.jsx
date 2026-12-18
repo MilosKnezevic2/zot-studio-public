@@ -2,7 +2,7 @@
 // the list scrolls on its own, can be filtered, folders collapse, and the divider under it can be dragged.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, CircleCheck, ExternalLink, GitCommitHorizontal, Search, Sparkles, Undo2, Upload, X, ChevronsDownUp, ChevronsUpDown, FileDiff } from 'lucide-react';
-import { I, DiffStat, Resizer, notify, useStoredNumber, useSize, store } from './ui.jsx';
+import { I, DiffStat, Resizer, notify, useStoredNumber, useSize, store } from '../ui/ui.jsx';
 import { PanelHead, GitButton, DiffView } from './Panels.jsx';
 import { changes as baseChanges, manyChanges } from './data.js';
 

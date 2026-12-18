@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "appVersion": "1.5.0",
+  "zotPath": "C:\\tools\\zot.exe",
+  "lastChat": "chat-9",
+  "seeded": true,
+  "projects": [
+    { "id": "p-bbb222", "name": "Shop", "path": "C:\\work\\shop", "hue": 30, "archived": true,
+      "dev": { "cmd": "npm run dev", "port": 5173, "path": "/shop", "lan": true },
+      "apps": { "admin/ui": { "cmd": "npm run dev", "port": 5174, "path": "/", "lan": false } },
+      "settings": { "model": "claude-sonnet-5-5", "effort": "high" } },
+    { "id": "p-ccc333", "name": "Docs", "path": "C:\\work\\docs", "hue": 210 }
+  ],
+  "chatMeta": {
+    "chat-9": { "title": "Fix checkout", "pinned": false, "unread": false, "parent": "chat-1", "app": "admin/ui", "appPicked": true,
+      "quality": { "score": 80 } }
+  },
+  "settings": { "update.channel": "beta", "theme": "light", "data.keepBackups": 5 },
+  "taskLists": { "p-bbb222": { "mode": "separate", "tasks": [ { "id": "t1", "text": "Add a footer", "status": "done" } ] } },
+  "ui": { "sidebarWidth": 300 },
+  "media": [ { "file": "C:\\work\\shop\\hero.png", "kind": "image" } ],
+  "mediaGone": { "x": 1 }
+}

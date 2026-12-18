@@ -5,7 +5,7 @@ import {
   ArrowLeft, ArrowRight, RotateCw, Lock, ExternalLink, Smartphone, Tablet, Laptop, Monitor, Plus, Check, TriangleAlert, GitBranch,
   AppWindow, ScanSearch, MonitorSmartphone, Play, ChevronDown, ChevronRight, CircleAlert, Copy, Sparkles, RefreshCw, CircleCheck, LoaderCircle, X,
 } from 'lucide-react';
-import { I, useSize, Tip, Pop, MenuItem, Resizer, notify, openUrl, copyText, useStoredNumber, store } from './ui.jsx';
+import { I, useSize, Tip, Pop, MenuItem, Resizer, notify, openUrl, copyText, useStoredNumber, store } from '../ui/ui.jsx';
 import { PanelHead, WidthTrack, parseBreakpoints, measureOverflow } from './Panels.jsx';
 import { fakeSiteHtml, SITE_PAGES, pagePath, isSiteRoute } from './fakeSite.js';
 import { scanSite, widthsText, issuesAsText } from './audit.js';

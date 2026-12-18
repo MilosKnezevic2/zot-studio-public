@@ -1,0 +1,70 @@
+{
+  "s": {
+    "version": 2,
+    "projects": [
+      {
+        "id": "p-aaa111",
+        "name": "Demo site",
+        "path": "C:\\work\\demo",
+        "hue": 120,
+        "archived": false,
+        "dev": {
+          "cmd": "npm run dev",
+          "port": 3000,
+          "path": "/",
+          "lan": false
+        },
+        "apps": {
+          "web": {
+            "cmd": "npm start",
+            "port": 4000,
+            "path": "/app",
+            "framework": "next"
+          }
+        },
+        "settings": {
+          "model": "claude-haiku-4-5"
+        }
+      },
+      {
+        "id": "p-34820081281e",
+        "name": "second",
+        "path": "C:\\work\\second",
+        "hue": 200,
+        "dev": null,
+        "archived": false
+      }
+    ],
+    "chatMeta": {
+      "chat-1": {
+        "title": "First chat",
+        "pinned": true,
+        "unread": true,
+        "parent": null
+      }
+    },
+    "settings": {
+      "theme": "dark",
+      "context.awareness": true
+    },
+    "zotPath": "C:\\tools\\zot.exe",
+    "lastChat": null,
+    "seeded": true,
+    "appVersion": "1.4.1",
+    "ui": {
+      "sidebarWidth": 280
+    },
+    "media": [
+      {
+        "file": "C:\\work\\demo\\a.png",
+        "kind": "image"
+      }
+    ],
+    "mediaGone": {}
+  },
+  "dropped": [
+    "1 damaged project entry",
+    "1 damaged chat detail",
+    "some media library entries"
+  ]
+}

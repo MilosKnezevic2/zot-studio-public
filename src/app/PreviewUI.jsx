@@ -8,8 +8,8 @@ import {
   AppWindow, ScanSearch, MonitorSmartphone, Play, ChevronDown, ChevronRight, CircleAlert, Copy, Sparkles, RefreshCw,
   CircleCheck, LoaderCircle, X, Square, Wifi, ShieldAlert, Terminal, Search, Save, RotateCcw, Download, Package,
 } from 'lucide-react';
-import { I, useSize, Tip, Pop, MenuItem, Modal, Resizer, copyText, useStoredNumber, store } from '../mockup/ui.jsx';
-import { deviceLibrary, saveMyDevices, defaultDevices, cleanDevices } from '../mockup/devices.js';
+import { I, useSize, Tip, Pop, MenuItem, Modal, Resizer, copyText, useStoredNumber, store } from '../ui/ui.jsx';
+import { deviceLibrary, saveMyDevices, defaultDevices, cleanDevices } from '../ui/devices.js';
 import { api, on } from './api.js';
 import './preview-extra.css';
 

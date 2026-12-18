@@ -1,8 +1,8 @@
 // Media library of ONE project (or of the chats without a project): everything sent to zot or produced by it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, ImageOff, Copy, MessageSquare, FolderOpen, FileText, ChevronLeft, ChevronRight, Trash2, LoaderCircle } from 'lucide-react';
-import '../mockup/media.css';
-import { I, copyText } from '../mockup/ui.jsx';
+import '../ui/media.css';
+import { I, copyText } from '../ui/ui.jsx';
 import { bytes, fullTime } from '../lib/format.js';
 import { api } from './api.js';
 import { whenGroup } from './Sidebar.jsx';

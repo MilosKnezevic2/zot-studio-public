@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "jsx": "preserve",
+    "types": ["node"]
+  },
+  "include": ["electron/**/*.cjs", "src/**/*.js", "src/**/*.jsx", "tools/**/*.mjs"],
+  "exclude": ["node_modules", "dist", "release", ".tmp-*", "tools/archive", "tools/tests/out", ".superpowers"]
+}

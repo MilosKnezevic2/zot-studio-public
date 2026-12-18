@@ -8,8 +8,8 @@ import {
   ChevronRight, Link2, Trash2, RotateCw, RotateCcw, RefreshCw, Archive, ArchiveRestore, Undo2, CircleCheck, CircleDot,
   TriangleAlert, Sparkles, ChevronsDownUp, ChevronsUpDown, FileDiff, LoaderCircle, Info,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Tip, Modal, InfoDot, DiffStat, Resizer, notify, store, useStoredNumber, useSize } from '../mockup/ui.jsx';
-import { GIT_ACTIONS } from '../mockup/gitActions.js';
+import { I, Pop, MenuItem, Tip, Modal, InfoDot, DiffStat, Resizer, notify, store, useStoredNumber, useSize } from '../ui/ui.jsx';
+import { GIT_ACTIONS } from '../ui/gitActions.js';
 import { api, on } from './api.js';
 import { reportView } from './PreviewUI.jsx';
 import './git-extra.css';

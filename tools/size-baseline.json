@@ -1,5 +1,5 @@
 {
-  "electron/main.cjs": 1261,
+  "electron/main.cjs": 1125,
   "electron/services/awareness.cjs": 805,
   "electron/services/devserver.cjs": 1400,
   "electron/services/git.cjs": 2054,

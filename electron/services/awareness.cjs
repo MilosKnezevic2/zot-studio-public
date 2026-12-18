@@ -12,7 +12,7 @@ const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
 
-const z = require('../zot.cjs');
+const z = require('../zot.cjs'); const { readJournalLine, JOURNAL_VERSION } = require('../owned-files.cjs');
 
 const IS_WIN = process.platform === 'win32';
 const BUILD_MS = 4500; // hard limit for building one block
@@ -498,7 +498,7 @@ async function writeJournal(h, info) {
   const outcome = info.stopped ? 'stopped by the person' : info.code === 0 ? 'finished' : `ended with a problem (exit ${info.code})`;
   let summary = h.sessionPath ? await withTimeout(lastAnswer(h.sessionPath), 3000, '') : '';
   summary = summary.replace(/```[\s\S]*?```/g, ' ').replace(/[#*_`>|]/g, ' ').replace(/\s+/g, ' ').trim();
-  const line = JSON.stringify({ t: h.end, task: clip(String(h.prompt).replace(/<studio-context[\s\S]*$/, ''), 160), files: [...files].slice(0, 40), outcome, summary: clip(summary, 400), chat: h.sessionPath || null, ms: h.end - h.start });
+  const line = JSON.stringify({ v: JOURNAL_VERSION, t: h.end, task: clip(String(h.prompt).replace(/<studio-context[\s\S]*$/, ''), 160), files: [...files].slice(0, 40), outcome, summary: clip(summary, 400), chat: h.sessionPath || null, ms: h.end - h.start });
   const f = journalFile(p.path);
   await fsp.mkdir(path.dirname(f), { recursive: true });
   await fsp.appendFile(f, line + '\n');
@@ -509,7 +509,7 @@ async function writeJournal(h, info) {
 async function readJournal(projectPath, n) {
   try {
     const raw = await fsp.readFile(journalFile(projectPath), 'utf8');
-    return raw.split('\n').filter(Boolean).slice(-n).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    return raw.split('\n').filter(Boolean).slice(-n).map(readJournalLine).filter(Boolean);
   } catch { return []; }
 }
 

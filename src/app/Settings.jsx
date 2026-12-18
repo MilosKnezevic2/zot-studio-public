@@ -1,4 +1,4 @@
-import '../mockup/settings.css';
+import '../ui/settings.css';
 import './settings-extra.css';
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,8 +9,8 @@ import {
   Pencil, Plug, Plus, Radar, RefreshCw, ScrollText, Search, SearchCheck, Server, Settings as SettingsIcon, ShieldCheck, Sparkles,
   Terminal, Trash2, TriangleAlert, UserRound, Wrench, X,
 } from 'lucide-react';
-import { I, Kbd, notify, copyText } from '../mockup/ui.jsx';
-import { THEMES } from '../mockup/themes.js';
+import { I, Kbd, notify, copyText } from '../ui/ui.jsx';
+import { THEMES } from '../ui/themes.js';
 import { api, on } from './api.js';
 import { AboutSection } from './settings/About.jsx';
 

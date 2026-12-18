@@ -5,8 +5,8 @@ import {
   FileDiff, Globe, ExternalLink, Sparkles, Code2, SearchCheck, Accessibility, FolderOpen, Inbox, GitBranch, Github, Brain,
   Gauge, Image as ImageIcon, CornerDownRight, FolderPlus, Link2, X, Zap,
 } from 'lucide-react';
-import { I, Pop, Tip, DiffStat, Modal, Toggle, notify, openUrl, copyText, useTicker, store } from './ui.jsx';
-import { GIT_ACTIONS } from './gitActions.js';
+import { I, Pop, Tip, DiffStat, Modal, Toggle, notify, openUrl, copyText, useTicker, store } from '../ui/ui.jsx';
+import { GIT_ACTIONS } from '../ui/gitActions.js';
 import { changes as fileChanges, modelGroups, EFFORT_INFO, qualityChecks } from './data.js';
 
 const KIND_ICON = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor };

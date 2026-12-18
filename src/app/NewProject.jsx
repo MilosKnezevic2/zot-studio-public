@@ -1,7 +1,7 @@
 // New project: where the folder comes from, and (always asked, right away) what happens with GitHub.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, FolderPlus, Github, HardDrive, Link2, Plus, Search, Lock, Globe, LoaderCircle, CircleCheck, TriangleAlert, CircleAlert, RefreshCw, Download } from 'lucide-react';
-import { I, Modal } from '../mockup/ui.jsx';
+import { I, Modal } from '../ui/ui.jsx';
 import { api } from './api.js';
 
 const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;

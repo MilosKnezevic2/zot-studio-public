@@ -2,6 +2,8 @@
 const dark = (bg, side, panel, surface, raised, sunken) => ({ '--bg': bg, '--side': side, '--panel': panel, '--surface': surface, '--raised': raised, '--sunken': sunken });
 const accent = (a, ink, text, soft) => ({ '--accent': a, '--accent-ink': ink, '--accent-text': text, '--accent-soft': soft });
 
+import { setWindowTheme } from '../app/api.js';
+
 export const THEMES = [
   { id: 'graphite', name: 'Graphite Lime', base: 'dark', swatch: ['#0b0c0e', '#15181b', '#c6f24e'], vars: {} },
   { id: 'midnight', name: 'Midnight Blue', base: 'dark', swatch: ['#0a0d14', '#131826', '#6ea8ff'],
@@ -33,11 +35,6 @@ export function applyTheme(id) {
   for (const k of ALL_KEYS) root.style.removeProperty(k);
   for (const [k, v] of Object.entries(t.vars)) root.style.setProperty(k, v);
   try { localStorage.setItem('zs.themeId', t.id); } catch { /* storage blocked */ }
-  try {
-    if (window.zot && window.zot.setTheme) {
-      const p = window.zot.setTheme({ base: t.base, color: t.swatch[0], symbol: t.base === 'dark' ? '#a3a8ae' : '#4d535a' });
-      if (p && p.catch) p.catch(() => {});
-    }
-  } catch { /* window chrome is cosmetic */ }
+  setWindowTheme({ base: t.base, color: t.swatch[0], symbol: t.base === 'dark' ? '#a3a8ae' : '#4d535a' });
   return t;
 }

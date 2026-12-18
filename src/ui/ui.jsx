@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { openExternal } from '../app/api.js';
 import { Check, Info, ShieldCheck, TriangleAlert, OctagonAlert } from 'lucide-react';
 
 export const I = ({ i: Icon, s = 15, w = 1.8, ...p }) => <Icon size={s} strokeWidth={w} {...p} />;
@@ -8,7 +9,7 @@ export const I = ({ i: Icon, s = 15, w = 1.8, ...p }) => <Icon size={s} strokeWi
 let notifier = () => {};
 export const setNotifier = (f) => { notifier = f; };
 export const notify = (m) => notifier(m);
-export const openUrl = (u) => { if (window.zot && window.zot.openExternal) window.zot.openExternal(u); else window.open(u, '_blank'); };
+export const openUrl = (u) => { if (!openExternal(u)) window.open(u, '_blank'); };
 export const copyText = (t, label = 'Copied') => { try { const p = navigator.clipboard.writeText(String(t)); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ } notifier(label); };
 
 /* ------------------------------------------------------------ safe storage

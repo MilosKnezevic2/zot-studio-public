@@ -55,6 +55,17 @@ export default [
     rules: { 'react/jsx-uses-vars': 'error', 'react-hooks/rules-of-hooks': 'error' },
   },
   {
+    // The UI reaches the main process only through src/app/api.js, so a second host (a phone) needs one adapter.
+    files: ['src/**/*.{js,jsx}'],
+    ignores: ['src/app/api.js', 'src/mockup/**'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "MemberExpression[object.name='window'][property.name='zot']",
+        message: 'Do not use window.zot here. Import what you need from src/app/api.js.',
+      }],
+    },
+  },
+  {
     // App test step files: run inside the app window after tools/tests/lib.js, which defines T; A and B are helpers
     // that a step file sets on window in its first part.
     files: ['tools/tests/*.js'],

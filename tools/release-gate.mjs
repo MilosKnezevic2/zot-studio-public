@@ -3,7 +3,7 @@
 
 // The steps of "npm run check" (package.json), run one at a time so a failure names its step. The test keeps the
 // two lists equal.
-export const CHECK_STEPS = ['lint', 'size', 'test'];
+export const CHECK_STEPS = ['lint', 'size', 'types', 'test'];
 
 // A reason the arguments are refused, or '' when they are fine.
 export function argsProblem(args) {

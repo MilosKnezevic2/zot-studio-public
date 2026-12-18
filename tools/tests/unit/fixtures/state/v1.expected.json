@@ -1,0 +1,22 @@
+{
+  "s": {
+    "version": 1,
+    "projects": [
+      {
+        "id": "p-eee555",
+        "name": "Legacy",
+        "path": "C:\\work\\legacy",
+        "hue": 10,
+        "archived": false
+      }
+    ],
+    "chatMeta": {},
+    "settings": {
+      "theme": "dark"
+    },
+    "zotPath": "",
+    "lastChat": null,
+    "seeded": false
+  },
+  "dropped": []
+}

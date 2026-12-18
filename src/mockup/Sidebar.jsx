@@ -4,7 +4,7 @@ import {
   CircleCheck, GitPullRequest, GitMerge, Bot, Images, Settings, Sun, Moon, PanelLeft, FolderOpen, Pencil, CornerDownRight,
   MessageSquare, Layers, CalendarDays, Inbox, GitBranch, Github, Pin,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Kbd, Modal } from './ui.jsx';
+import { I, Pop, MenuItem, Kbd, Modal } from '../ui/ui.jsx';
 
 function StateIcon({ c }) {
   if (c.state === 'running') return <I i={LoaderCircle} s={13} className="spin accent-t" />;

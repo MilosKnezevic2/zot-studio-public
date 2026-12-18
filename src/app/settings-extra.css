@@ -1,4 +1,4 @@
-/* Additions for the real Settings window. Everything else comes from src/mockup/settings.css. */
+/* Additions for the real Settings window. Everything else comes from src/ui/settings.css. */
 
 /* Small grey text (descriptions, hints, group titles) measured 3.0 to 3.8:1 against its background in every theme.
    Inside Settings it gets a grey that reaches 4.5:1 (WCAG AA for normal text) on all nine themes. */

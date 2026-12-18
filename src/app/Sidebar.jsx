@@ -4,7 +4,7 @@ import {
   ChevronRight, Plus, Search, SquarePen, FolderPlus, Archive, ArchiveRestore, Trash2, MoreHorizontal, LoaderCircle, Images, Settings, Sun, Moon,
   PanelLeft, FolderOpen, Pencil, CornerDownRight, Layers, CalendarDays, Inbox, Pin, PinOff, TriangleAlert, Github, RefreshCw,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Kbd, Modal } from '../mockup/ui.jsx';
+import { I, Pop, MenuItem, Kbd, Modal } from '../ui/ui.jsx';
 import { api } from './api.js';
 
 const GROUPS = ['Today', 'Yesterday', 'This week', 'Older'];

@@ -1,0 +1,26 @@
+[
+  {
+    "log": "a14-work.log",
+    "channel": "projects:update",
+    "issues": "patch.settings.maxSteps:too_small,patch.settings:unrecognized_keys",
+    "why": "a14-work.js setup: a wrong project setting { maxSteps: -4, nope: 1 } must be refused."
+  },
+  {
+    "log": "a17-tasks-stress.log",
+    "channel": "tasks:add",
+    "issues": "title:invalid_type,prompt:invalid_type",
+    "why": "a17-tasks-stress.js S9: wrong input (title { x: 1 }, prompt ['a']) must be refused without a crash."
+  },
+  {
+    "log": "a17-tasks-stress.log",
+    "channel": "tasks:move",
+    "issues": "to:invalid_type",
+    "why": "a17-tasks-stress.js S9: wrong input (to: 'top') must be refused without a crash."
+  },
+  {
+    "log": "a17-tasks-stress.log",
+    "channel": "tasks:setMode",
+    "issues": "mode:invalid_value",
+    "why": "a17-tasks-stress.js S9: wrong input (mode: 'parallel') must be refused without a crash."
+  }
+]

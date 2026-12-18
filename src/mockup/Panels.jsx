@@ -5,10 +5,10 @@ import {
   RotateCcw, Trash2, Github, MonitorSmartphone, Search, Save, FilePen,
   ArrowDownUp, GitCommitHorizontal, CircleDot,
 } from 'lucide-react';
-import { I, useSize, Tip, InfoDot, Modal, openUrl } from './ui.jsx';
-import { GIT_ACTIONS } from './gitActions.js';
+import { I, useSize, Tip, InfoDot, Modal, openUrl } from '../ui/ui.jsx';
+import { GIT_ACTIONS } from '../ui/gitActions.js';
 import { branches, commits } from './data.js';
-import { deviceLibrary, saveMyDevices, defaultDevices, cleanDevices } from './devices.js';
+import { deviceLibrary, saveMyDevices, defaultDevices, cleanDevices } from '../ui/devices.js';
 import { fakeSiteHtml } from './fakeSite.js';
 
 const KIND_ICON = { phone: Smartphone, tablet: Tablet, laptop: Laptop, desktop: Monitor };

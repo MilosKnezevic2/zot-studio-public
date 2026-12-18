@@ -6,10 +6,10 @@ import {
   CornerDownRight, FolderPlus, X, Zap, Layers, Wrench, TriangleAlert, CircleAlert, ArrowDown, FileDiff, Image as ImageIcon, RefreshCw, KeyRound, Pencil,
   Pause, Play, BookText, ShieldCheck, ListChecks, Radar,
 } from 'lucide-react';
-import { I, DiffStat, notify, openUrl, copyText, store, useTicker, Pop } from '../mockup/ui.jsx';
+import { I, DiffStat, notify, openUrl, copyText, store, useTicker, Pop } from '../ui/ui.jsx';
 import { renderMarkdown } from '../lib/markdown.js';
 import { clockTime, fullTime, duration, money, compact } from '../lib/format.js';
-import { api, on } from './api.js';
+import { api, on, localPathOf } from './api.js';
 import { EFFORT_INFO, effortsFor, groupModels, findModel, modelName, ctxLabel, groupClass } from './models.js';
 
 const MAX_FILES = 12;
@@ -807,25 +807,25 @@ export function Composer({ draftKey, running, paused, onPause, queued = [], onUn
     else if (!r.ok) notify(r.error || 'Could not attach that file');
     else if (got.length && !fresh.length) notify(got.length === 1 ? 'That file is already attached' : 'Those files are already attached');
   };
+  const attachBytes = (f, pasted) => { // no local path (pasted image, drag from a browser): send a data URL
+    if (f.size > 25 * 1024 * 1024) { notify(pasted ? 'That image is larger than 25 MB' : 'That file is larger than 25 MB'); return; }
+    const fr = new FileReader();
+    fr.onload = () => addFiles({ dataUrl: fr.result, name: f.name && f.name !== 'image.png' ? f.name : '' }); fr.readAsDataURL(f);
+  };
   const onPaste = (e) => {
     const items = [...(e.clipboardData ? e.clipboardData.items : [])].filter(i => i.kind === 'file');
     if (!items.length) return;
     e.preventDefault();
     for (const it of items) {
-      const f = it.getAsFile();
-      if (!f) continue;
-      const p = window.zot && window.zot.pathForFile ? window.zot.pathForFile(f) : '';
-      if (p) { addFiles({ files: [p] }); continue; }
-      if (f.size > 25 * 1024 * 1024) { notify('That image is larger than 25 MB'); continue; }
-      const fr = new FileReader();
-      fr.onload = () => addFiles({ dataUrl: fr.result, name: f.name && f.name !== 'image.png' ? f.name : '' });
-      fr.readAsDataURL(f);
+      const f = it.getAsFile(), p = f ? localPathOf(f) : '';
+      if (p) addFiles({ files: [p] }); else if (f) attachBytes(f, true);
     }
   };
   const onDrop = (e) => {
     e.preventDefault(); setDrop(false);
-    const paths = [...(e.dataTransfer ? e.dataTransfer.files : [])].map(f => (window.zot && window.zot.pathForFile ? window.zot.pathForFile(f) : '')).filter(Boolean);
-    if (paths.length) addFiles({ files: paths });
+    const dropped = [...(e.dataTransfer ? e.dataTransfer.files : [])].map(f => [f, localPathOf(f)]);
+    const paths = dropped.map(d => d[1]).filter(Boolean); if (paths.length) addFiles({ files: paths });
+    for (const [f] of dropped.filter(d => !d[1]).slice(0, Math.max(0, MAX_FILES - live.current.atts.length - paths.length))) attachBytes(f, false);
   };
   const pick = async () => { const r = await api('app:pickFiles', {}); if (r.ok && r.files && r.files.length) addFiles({ files: r.files }); };
   // Reads the newest text, not the one from the last paint: two clicks in the same instant must not send twice.

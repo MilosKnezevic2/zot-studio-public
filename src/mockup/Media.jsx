@@ -1,4 +1,4 @@
-import './media.css';
+import '../ui/media.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {

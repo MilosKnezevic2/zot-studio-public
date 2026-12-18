@@ -6,7 +6,7 @@ import {
   X, Sparkles, Play, Pause, SkipForward, Square, Trash2, GripVertical, Plus, RotateCcw, LoaderCircle, CircleX, CircleDashed,
   MessageSquare, CircleCheck, CircleSlash, Hourglass, ListTodo,
 } from 'lucide-react';
-import { I } from '../mockup/ui.jsx';
+import { I } from '../ui/ui.jsx';
 import { api, on } from './api.js';
 
 export function useTasks(projectId) {

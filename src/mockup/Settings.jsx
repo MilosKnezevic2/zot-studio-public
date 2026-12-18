@@ -1,4 +1,4 @@
-import './settings.css';
+import '../ui/settings.css';
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -7,8 +7,8 @@ import {
   MonitorPlay, MonitorSmartphone, Palette, Plug, Plus, RefreshCw, RotateCcw, ScrollText, Search, SearchCheck, Server,
   Settings as SettingsIcon, ShieldCheck, Sparkles, Terminal, Trash2, TriangleAlert, UserRound, Wrench, X, Zap,
 } from 'lucide-react';
-import { I, Kbd, Tip, notify, copyText } from './ui.jsx';
-import { THEMES } from './themes.js';
+import { I, Kbd, Tip, notify, copyText } from '../ui/ui.jsx';
+import { THEMES } from '../ui/themes.js';
 import { modelGroups, EFFORT_INFO } from './data.js';
 import {
   STORE_KEY, ZOT_HOME, AUTH_FILE, SECTIONS, SUBSCRIPTIONS, GH, KEY_PROVIDERS, MORE_PROVIDERS, LOCAL_PROVIDERS, CLOUD_PROVIDERS,

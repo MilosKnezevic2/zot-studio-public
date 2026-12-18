@@ -1,8 +1,7 @@
 // Zot Studio main process: window, safe IPC bridge, service loading, crash containment.
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, session, Notification, powerMonitor } = require('electron');
 const path = require('path');
-const fs = require('fs');
-const fsp = fs.promises;
+const fs = require('fs'), fsp = fs.promises;
 const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
@@ -46,6 +45,10 @@ cp.spawn = function trackedSpawn(...a) {
 const z = require('./zot.cjs');
 const zcli = require('./zot-cli.cjs');
 const { snapshotState } = require('./state-snapshot.cjs');
+const { createRegistry } = require('./api/registry.cjs');
+const { safeLocalPath } = require('./api/shapes.cjs');
+const { createEvents } = require('./api/events.cjs');
+const { attachIpc } = require('./api/transport-ipc.cjs');
 
 const MOCKUP = process.argv.includes('--mockup') || process.env.ZOT_STUDIO_MOCKUP === '1';
 const TESTING = !!process.env.ZOT_STUDIO_SHOT;
@@ -72,6 +75,9 @@ if (!TESTING && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0);
 
 let win = null;
 const windows = new Set();
+// Created early: notices and state repair emit before the services exist (events are hints, so none is lost for good).
+const events = createEvents({ log });
+const emit = events.emit;
 
 /* ---------------------------------------------------------------- logging */
 let logFile = null;
@@ -91,9 +97,8 @@ function log(...a) {
    Rules: Studio always starts. A file it could not read is never overwritten or deleted: it is first kept aside
    under a timestamped name and the person is told. Saves never throw; a save that fails is retried, the person is
    told, and what could not be written goes to a file of its own that the next start picks up. */
-const STATE_VERSION = 2;
+const { STATE_VERSION, DEFAULT_STATE, isObj, migrate, sanitizeState } = require('./state-migrate.cjs'); const { readDrafts } = require('./owned-files.cjs');
 const stateFile = () => path.join(app.getPath('userData'), 'studio-state.json');
-const DEFAULT_STATE = { version: STATE_VERSION, projects: [], chatMeta: {}, settings: {}, zotPath: '', lastChat: null, seeded: false };
 let state = { ...DEFAULT_STATE, projects: [], chatMeta: {}, settings: {} };
 const notices = new Map(); // id -> { id, level: 'error'|'warn'|'info', text, files: [] }, shown by the window
 let mainGuard = null;      // the main file holds content that was not loaded: keep it aside before replacing it
@@ -134,88 +139,6 @@ function readCandidate(file) {
   } catch (e) { return { file, status: 'bad', buf, error: String(e.message).slice(0, 120), mtime }; }
 }
 function keepBytes(buf, reason) { const f = keptName(reason); fs.writeFileSync(f, buf, { flag: 'wx' }); return f; }
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-// Values of the wrong type are repaired so no part of Studio trips over them. Returns what had to be left out.
-function sanitizeState(j) {
-  const s = { ...DEFAULT_STATE, ...j };
-  const dropped = [];
-  const projects = Array.isArray(j.projects) ? j.projects : [];
-  if (j.projects !== undefined && !Array.isArray(j.projects)) dropped.push('the project list');
-  const ids = new Set();
-  s.projects = [];
-  let badProjects = 0;
-  for (const p of projects) {
-    if (!isObj(p) || typeof p.path !== 'string' || !p.path.trim()) { badProjects++; continue; }
-    const q = { ...p };
-    if (typeof q.id !== 'string' || !q.id || ids.has(q.id)) q.id = 'p-' + crypto.randomBytes(6).toString('hex');
-    ids.add(q.id);
-    if (typeof q.name !== 'string' || !q.name.trim()) q.name = path.basename(q.path) || 'project';
-    q.name = q.name.slice(0, 200);
-    if (typeof q.hue !== 'number' || !Number.isFinite(q.hue)) q.hue = 200;
-    q.archived = q.archived === true;
-    if (q.dev !== null && q.dev !== undefined && !isObj(q.dev)) q.dev = null;
-    if (q.dev) {
-      const d = { ...q.dev };
-      if (typeof d.cmd !== 'string') delete d.cmd;
-      if (!Number.isInteger(d.port) || d.port < 1 || d.port > 65535) delete d.port;
-      if (typeof d.path !== 'string' || !d.path.startsWith('/')) d.path = '/';
-      if (typeof d.lan !== 'boolean') delete d.lan;
-      q.dev = d;
-    }
-    // Settings of the project (model, effort, tools, checks, budgets...): checked again by store.cjs on every change;
-    // here only something that is not an object is dropped.
-    if (q.settings !== undefined && !isObj(q.settings)) delete q.settings;
-    // Sites or apps in subfolders of the project: { 'sub/folder': { cmd, port, path, lan } }.
-    if (q.apps !== undefined) {
-      const apps = {};
-      if (isObj(q.apps)) {
-        for (const [k, v] of Object.entries(q.apps)) {
-          if (!isObj(v) || !k || k.length > 300 || /^[a-z]:/i.test(k) || k.split('/').some(x => !x || x === '.' || x === '..' || x.includes('\\'))) continue;
-          const d = {};
-          if (typeof v.cmd === 'string') d.cmd = v.cmd.slice(0, 300);
-          if (Number.isInteger(v.port) && v.port >= 1 && v.port <= 65535) d.port = v.port;
-          d.path = typeof v.path === 'string' && v.path.startsWith('/') ? v.path.slice(0, 300) : '/';
-          if (typeof v.lan === 'boolean') d.lan = v.lan;
-          if (typeof v.framework === 'string') d.framework = v.framework.slice(0, 40);
-          apps[k] = d;
-        }
-      }
-      q.apps = apps;
-    }
-    delete q.missing;
-    s.projects.push(q);
-  }
-  if (badProjects) dropped.push(`${badProjects} damaged project entr${badProjects === 1 ? 'y' : 'ies'}`);
-  for (const k of ['chatMeta', 'settings', 'ui', 'mediaGone']) {
-    if (j[k] === undefined) { if (k === 'chatMeta' || k === 'settings') s[k] = {}; continue; }
-    if (!isObj(j[k])) { s[k] = {}; dropped.push(k === 'chatMeta' ? 'the chat names and pins' : k === 'settings' ? 'the settings' : `the saved ${k} values`); }
-  }
-  let badMeta = 0;
-  const meta = {};
-  for (const [k, v] of Object.entries(s.chatMeta)) {
-    if (!isObj(v)) { badMeta++; continue; }
-    const m = { ...v };
-    if (m.title !== undefined && typeof m.title !== 'string') delete m.title;
-    if (m.parent !== undefined && m.parent !== null && typeof m.parent !== 'string') delete m.parent;
-    if (m.pinned !== undefined && typeof m.pinned !== 'boolean') m.pinned = !!m.pinned;
-    if (m.unread !== undefined && typeof m.unread !== 'boolean') m.unread = !!m.unread;
-    if (m.quality !== undefined && m.quality !== null && !isObj(m.quality)) delete m.quality;
-    if (m.app !== undefined && typeof m.app !== 'string') delete m.app;
-    if (m.appPicked !== undefined && typeof m.appPicked !== 'boolean') m.appPicked = !!m.appPicked;
-    meta[k] = m;
-  }
-  s.chatMeta = meta;
-  if (badMeta) dropped.push(`${badMeta} damaged chat detail${badMeta === 1 ? '' : 's'}`);
-  if (j.media !== undefined) {
-    const all = Array.isArray(j.media) ? j.media : [];
-    s.media = all.filter(m => isObj(m) && typeof m.file === 'string');
-    if (!Array.isArray(j.media) || s.media.length !== all.length) dropped.push('some media library entries');
-  }
-  if (typeof s.zotPath !== 'string') s.zotPath = '';
-  if (typeof s.appVersion !== 'string' || s.appVersion.length > 40) delete s.appVersion;
-  s.seeded = s.seeded === true;
-  return { s, dropped };
-}
 // Three-way merge for a session that started without the main file: only what that session itself changed
 // (compared with what it loaded) is applied to the main file. Older values it merely displayed never win.
 const MAPS = ['chatMeta', 'settings', 'ui', 'mediaGone'];
@@ -344,8 +267,9 @@ function loadStateInner() {
     } else if (main.status === 'empty') notice('state', 'warn', 'The saved data file of Zot Studio was empty, so the project list and settings start empty.', []);
     return;
   }
-  const { s, dropped } = sanitizeState(chosen.json);
-  const future = typeof chosen.json.version === 'number' && chosen.json.version > STATE_VERSION;
+  const mig = migrate(chosen.json);
+  const { s, dropped } = sanitizeState(mig.state);
+  const future = mig.future;
   if ((dropped.length || future) && chosen.buf) keep(chosen, future ? `newer-v${Math.floor(chosen.json.version)}` : 'repaired');
   s.version = STATE_VERSION;
   state = s;
@@ -520,7 +444,7 @@ function loadDrafts() {
     try {
       const raw = fs.readFileSync(c, 'utf8').replace(/^\uFEFF/, '');
       const j = JSON.parse(raw, (k, v) => (k === '__proto__' ? undefined : v));
-      if (isObj(j) && isObj(j.drafts)) { const at = fs.statSync(c).mtimeMs; if (!pick || at > pick.at) pick = { at, d: j.drafts, file: c }; }
+      const rd = readDrafts(j); if (rd) { const at = fs.statSync(c).mtimeMs; if (!pick || at > pick.at) pick = { at, d: rd.drafts, file: c }; }
       else if (c === f) throw new Error('not a drafts object');
     } catch (e) {
       if (e.code === 'ENOENT') continue;
@@ -634,11 +558,6 @@ function registerDrafts() {
 }
 
 /* -------------------------------------------------------------- service ctx */
-function emit(channel, payload) {
-  // A window whose page crashed or is loading again gets nothing until it is back: events are hints, the page reloads
-  // its data from disk when it starts.
-  for (const w of windows) { try { if (!w.isDestroyed() && !w.webContents.isCrashed() && !w.webContents.isLoadingMainFrame()) w.webContents.send('zs:event', channel, payload); } catch { /* window closing */ } }
-}
 function audit(action, detail) {
   try {
     const f = path.join(app.getPath('userData'), 'audit.log');
@@ -719,29 +638,7 @@ const ctx = {
   },
 };
 
-// A plain local path: no NUL, no device or \\?\ namespace, no network share, absolute. Returns the resolved path or ''.
-function safeLocalPath(p) {
-  if (typeof p !== 'string' || !p || p.length > 1000 || /[\0\r\n]/.test(p)) return '';
-  if (z.IS_WIN) {
-    if (/^[\\/]{2}/.test(p)) return ''; // \\server\share, \\?\, \\.\
-    if (!/^[a-zA-Z]:[\\/]/.test(p)) return '';
-    if (/(^|[\\/])(con|prn|aux|nul|com\d|lpt\d)(\.[^\\/]*)?([\\/]|$)/i.test(p)) return '';
-  } else if (!p.startsWith('/')) return '';
-  return path.resolve(p);
-}
-
 /* ------------------------------------------------------------- IPC wrapper */
-const handlers = new Map();
-const TEST_BLOCKED = new Set(['gh:createRepo', 'gh:connectRepo', 'gh:createPr', 'gh:mergePr', 'gh:login', 'git:push', 'git:sync', 'git:pull', 'git:fetch', 'git:clone', 'git:setRemote', 'procs:kill', 'cfg:login', 'app:installZot']);
-function clean(msg) { return String(msg || 'Something went wrong').replace(/\s+at .*$/s, '').slice(0, 600); }
-// Payload keys that could reach an object's prototype are removed before any handler sees them.
-function stripProto(v, depth = 0) {
-  if (!v || typeof v !== 'object' || depth > 64) return v;
-  if (Array.isArray(v)) { for (let i = 0; i < v.length && i < 100000; i++) v[i] = stripProto(v[i], depth + 1); return v; }
-  if (Object.prototype.hasOwnProperty.call(v, '__proto__')) delete v.__proto__;
-  for (const k of Object.keys(v)) v[k] = stripProto(v[k], depth + 1);
-  return v;
-}
 // The page that asks must be Studio's own page, not whatever a window was navigated to.
 function isAppUrl(u) {
   try {
@@ -750,43 +647,10 @@ function isAppUrl(u) {
     return a.protocol === 'file:' && decodeURIComponent(a.pathname).toLowerCase() === decodeURIComponent(b.pathname).toLowerCase();
   } catch { return false; }
 }
-function handle(channel, fn) {
-  if (handlers.has(channel)) { log('duplicate handler ignored:', channel); return; }
-  handlers.set(channel, fn);
-}
-ipcMain.handle('zs:invoke', async (e, channel, payload) => {
-  // Only our own windows may talk to the backend; previews and web pages never can.
-  const w = BrowserWindow.fromWebContents(e.sender);
-  if (!w || !windows.has(w) || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || !isAppUrl(e.senderFrame.url)) return { ok: false, error: 'Not allowed.' };
-  if (typeof channel !== 'string' || channel.length > 80) return { ok: false, error: 'Not allowed.' };
-  try { stripProto(payload); } catch { return { ok: false, error: 'That request could not be read.' }; }
-  // Automated runs click at random: they must never reach GitHub, the network or other programs.
-  if (TESTING && !process.env.ZOT_STUDIO_ALLOW_LIVE) {
-    const p = payload && typeof payload === 'object' ? payload : {};
-    // ZOT_STUDIO_ALLOW_LOCAL_GIT: scripted tests that use local folders as remotes may push, pull and fetch.
-    const localGit = !!process.env.ZOT_STUDIO_ALLOW_LOCAL_GIT && /^git:(push|sync|pull|fetch|setRemote)$/.test(channel);
-    // Commit-and-push and deleting a branch online also reach the network.
-    const netWrite = !process.env.ZOT_STUDIO_ALLOW_LOCAL_GIT && ((channel === 'git:commit' && p.push) || (channel === 'git:deleteBranch' && p.remote));
-    const live = (TEST_BLOCKED.has(channel) && !localGit) || netWrite || (channel === 'projects:create' && (p.mode === 'clone' || (p.github && p.github !== 'none')));
-    if (live) return { ok: false, error: 'Switched off in automated tests.', testBlocked: true };
-  }
-  // ui:set values are written into the state file on every save: a huge one (50 MB) would make every later save slow.
-  // The UI only stores small things there (the last project, the last folder).
-  if (channel === 'ui:set' && payload && typeof payload === 'object') {
-    let size = 0;
-    try { size = serialize(payload.value).length; } catch { size = Infinity; }
-    if (size > 64 * 1024) return { ok: false, error: 'That value is too large to remember.' };
-  }
-  const fn = handlers.get(channel);
-  if (!fn) return { ok: false, error: `This part of Zot Studio is not available (${String(channel).slice(0, 40)}).`, missing: true };
-  try {
-    const r = await fn(payload && typeof payload === 'object' ? payload : {}, { window: w });
-    return r === undefined || r === null ? { ok: true } : r;
-  } catch (err) {
-    log(`handler ${channel} failed`, err);
-    return { ok: false, error: clean(err && err.message) };
-  }
-});
+const registry = createRegistry({ testing: TESTING, env: process.env, log, sizeOf: (v) => serialize(v).length });
+const handle = registry.handle;
+for (const g of require('./api/schemas.cjs').groups) registry.useSchemas(g.map, { mode: g.mode });
+attachIpc({ ipcMain, BrowserWindow, windows, isAppUrl, registry, events });
 
 const services = [];
 function loadServices() {
@@ -821,7 +685,7 @@ async function checkZot(force) {
 function registerApp() {
   handle('app:info', async () => {
     const v = await zcli.version(false);
-    return { ok: true, version: app.getVersion(), zotVersion: v.version, zotFound: v.found, zotPath: v.path, zotMin: zcli.MIN_VERSION, zotSupported: v.supported, platform: process.platform, home: os.homedir(), user: os.userInfo().username, userData: app.getPath('userData'), zotHome: z.zotHome(), packaged: app.isPackaged, testing: TESTING };
+    return { ok: true, version: app.getVersion(), zotVersion: v.version, zotFound: v.found, zotPath: v.path, zotMin: zcli.MIN_VERSION, zotSupported: v.supported, platform: process.platform, home: os.homedir(), user: os.userInfo().username, userData: app.getPath('userData'), zotHome: z.zotHome(), packaged: app.isPackaged, testing: TESTING, caps: { preview: true, lab: true, localFiles: true, settings: true, gitWrite: true, terminal: true } };
   });
   handle('app:recheck', async () => { const v = await checkZot(true); return { ok: true, ...v }; });
   handle('app:pickZot', async () => {
@@ -904,7 +768,7 @@ function registerApp() {
     await fsp.writeFile(file, (await w.webContents.capturePage()).toPNG());
     return { ok: true };
   });
-  handle('test:channels', () => ({ ok: true, channels: [...handlers.keys()].sort() }));
+  handle('test:channels', () => ({ ok: true, channels: registry.list().map((x) => x.channel) }));
   // The folder the next folder dialog "chooses": only one inside the test folder.
   handle('test:nextFolder', ({ path: p }) => {
     const root = process.env.ZOT_STUDIO_TEST_FOLDER;

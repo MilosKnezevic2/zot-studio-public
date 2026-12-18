@@ -5,9 +5,9 @@ import {
   FileDiff, Monitor, GitBranch, PanelLeft, Search, SquarePen, CircleCheck, Images, MonitorSmartphone, LoaderCircle, Square, Inbox, FolderPlus,
   Terminal, Settings as SettingsIcon, KeyRound, TriangleAlert, Download, FolderOpen, RefreshCw, Moon, MessageSquare, Play, AppWindow, Pause, ListTodo,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Kbd, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe } from '../mockup/ui.jsx';
-import { applyTheme, savedThemeId, getTheme } from '../mockup/themes.js';
-import { loadMyDevices } from '../mockup/devices.js';
+import { I, Pop, MenuItem, Kbd, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe } from '../ui/ui.jsx';
+import { applyTheme, savedThemeId, getTheme } from '../ui/themes.js';
+import { loadMyDevices } from '../ui/devices.js';
 import { reducer as baseReducer, initialState, makeChat, uid } from '../store.js';
 import { api, on } from './api.js';
 import { defaultEffort, effortsFor, findModel } from './models.js';
@@ -407,7 +407,7 @@ export default function App() {
     dispatch({ type: 'chat/patch', key, patch: (x) => ({ messages: [...dropFailed(x.messages), msg], error: null, zotMissing: false, stopped: false, live: null, run: { runId, status: 'thinking', startedAt: Date.now() } }) });
     const proj = c.projectId ? projects.find(p => p.id === c.projectId) : null;
     const r = await api('run:start', { runId, chatKey: key, prompt: text, attachments, cwd: c.cwd || (proj && proj.path) || '', sessionPath: c.sessionPath || null, provider: c.provider, model: c.model, reasoning: effortsFor(c.provider, findModel(models, c.provider, c.model)).length ? c.reasoning : '', parent: c.parent || null, widths: proj && proj.dev ? myDevices.map(d => d.w) : [] });
-    if (!r.ok) dispatch({ type: 'chat/patch', key, patch: (x) => ({ run: null, error: r.error || 'zot could not be started.', zotMissing: !!r.zotMissing, messages: x.messages.map(m => (m.pending ? { ...m, pending: false, failed: true } : m)) }) });
+    if (!r.ok) dispatch({ type: 'chat/patch', key, patch: (x) => ({ run: null, error: (r.invalid && String(text).length > 10000000 ? 'That message is too long to send.' : r.error) || 'zot could not be started.', zotMissing: !!r.zotMissing, messages: x.messages.map(m => (m.pending ? { ...m, pending: false, failed: true } : m)) }) });
   }, [projects, models, myDevices]);
 
   const sendDraft = useCallback((text, attachments) => {

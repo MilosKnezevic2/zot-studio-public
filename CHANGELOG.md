@@ -4,6 +4,11 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.5.1-beta.1 - 2026-12-18
+
+- Requests between the window and the app are now checked more strictly. A request that does not fit the expected shape is refused with "That request is not valid.", and a chat message over 10 million characters is refused with "That message is too long to send."
+- Files dropped from a browser or a mail program now attach like pasted files, and only as many are read as still fit in the message.
+
 ## 1.5.0 - 2026-12-18
 
 The first stable version with everything from 1.5.0-beta.1 and 1.5.0-beta.2. What changed since 1.4.1:

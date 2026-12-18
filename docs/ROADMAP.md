@@ -22,8 +22,8 @@ Rules for every phase:
 | Phase | What | State |
 |---|---|---|
 | 0 | Clean-up, signed updates, CI | released as 1.4.0 (2026-12-11) |
-| 1 | Stabilisation release 1.5.0 | built and checked as 1.5.0-beta.1 (2026-12-12); not pushed or published, waits for the owner |
-| 2 | Foundation for growth | designed, plan written after Phase 1 |
+| 1 | Stabilisation release 1.5.0 | released: betas 1.5.0-beta.1 (2026-12-12) and beta.2, stable 1.5.0 (2026-12-18) |
+| 2 | Foundation for growth | 2A done 2026-12-18 (version `1.5.1-beta.1`; plan `docs/superpowers/plans/2026-12-18-phase2a-api-and-data.md`); the 2B plan is written after 2A is released |
 | 3 | Remote access from a phone | designed; owner decisions D3, D8 to D10 taken 2026-12-18 |
 | 4 | Product features (list below) | ideas, owner picks the order |
 

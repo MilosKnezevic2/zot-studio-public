@@ -5,8 +5,8 @@ import {
   RotateCw, Copy, ExternalLink, Code2, Terminal, Smartphone, Check, Search, Plus, Cloud, Laptop as LaptopIcon, X, Wifi,
   ShieldAlert, ChevronUp, Link2, FolderX, Trash2,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Tip, openUrl, copyText } from './ui.jsx';
-import { GIT_ACTIONS } from './gitActions.js';
+import { I, Pop, MenuItem, Tip, openUrl, copyText } from '../ui/ui.jsx';
+import { GIT_ACTIONS } from '../ui/gitActions.js';
 import { branches as allBranches, ports as busyPorts, LAN_IP } from './data.js';
 
 function SbBtn({ icon, children, onClick, className = '', title, active }) {

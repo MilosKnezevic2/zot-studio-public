@@ -1,0 +1,24 @@
+{
+  "s": {
+    "version": 2,
+    "projects": [
+      {
+        "id": "p-ddd444",
+        "name": "Old",
+        "path": "C:\\work\\old",
+        "hue": 90,
+        "archived": false
+      }
+    ],
+    "chatMeta": {
+      "chat-3": {
+        "title": "Old chat"
+      }
+    },
+    "settings": {},
+    "zotPath": "",
+    "lastChat": null,
+    "seeded": false
+  },
+  "dropped": []
+}

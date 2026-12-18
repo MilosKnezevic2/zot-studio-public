@@ -18,3 +18,27 @@ export function on(channel, cb) {
 }
 
 export const hasBridge = !!(bridge && bridge.invoke);
+
+// Real path of a dropped or pasted File. Empty outside the desktop window and for files that have no path
+// (a browser upload, a pasted screenshot): the caller then sends the bytes instead.
+export function localPathOf(file) {
+  if (!bridge || !bridge.pathForFile) return '';
+  try { return bridge.pathForFile(file) || ''; } catch { return ''; }
+}
+
+// What this host can do (app:info caps). Asked once; {} outside the desktop window or when the answer is missing.
+let capsPromise = null;
+export function hostCaps() {
+  if (!capsPromise) capsPromise = api('app:info', {}).then(r => (r && r.ok && r.caps && typeof r.caps === 'object' ? r.caps : {}));
+  return capsPromise;
+}
+
+// Window-chrome helpers: cosmetic, so a missing bridge is not an error.
+export function openExternal(url) {
+  if (!bridge || !bridge.openExternal) return false;
+  try { bridge.openExternal(url); return true; } catch { return false; }
+}
+export function setWindowTheme(t) {
+  if (!bridge || !bridge.setTheme) return;
+  try { const p = bridge.setTheme(t); if (p && p.catch) p.catch(() => {}); } catch { /* window chrome is cosmetic */ }
+}

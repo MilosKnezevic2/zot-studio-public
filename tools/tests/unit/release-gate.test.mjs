@@ -20,13 +20,13 @@ await test('R01 --skip-tests is refused without --dry-run and accepted with it',
   eq(G.argsProblem(['--notes', 'x']), '', 'normal release');
   eq(G.argsProblem(['--dry-run', '--skip-build']), '', 'dry run without skipping tests');
 });
-await test('R02 all steps pass: lint, size, test in that order', async () => {
+await test('R02 all steps pass: lint, size, types, test in that order', async () => {
   const ran = [];
   eq(G.runChecks((s) => { ran.push(s); return 0; }), { ok: true }, 'result');
-  eq(ran, ['lint', 'size', 'test'], 'order');
+  eq(ran, ['lint', 'size', 'types', 'test'], 'order');
 });
 await test('R03 a failing step stops the checks and is named; a killed step (null) counts as a failure', async () => {
-  for (const [bad, code] of [['lint', 1], ['size', 1], ['test', 2], ['size', null]]) {
+  for (const [bad, code] of [['lint', 1], ['size', 1], ['types', 1], ['test', 2], ['size', null]]) {
     const ran = [];
     const r = G.runChecks((s) => { ran.push(s); return s === bad ? code : 0; });
     eq([r.ok, r.step], [false, bad], 'result for ' + bad);

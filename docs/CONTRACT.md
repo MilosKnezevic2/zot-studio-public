@@ -2,8 +2,8 @@
 
 Zot Studio is an Electron + React + Vite desktop app for the `zot` coding-agent CLI (Windows first).
 The approved design lives in `src/mockup/` (demo data). The real app lives in `src/app/` and reuses
-the mockup's look: `src/mockup/mockup.css`, `lab.css`, `v4.css`, `settings.css`, and the primitives in
-`src/mockup/ui.jsx` (`I`, `Pop`, `MenuItem`, `Tip`, `Modal`, `Toggle`, `Resizer`, `ErrorBoundary`,
+the mockup's look: `src/ui/mockup.css`, `lab.css`, `v4.css`, `settings.css`, and the primitives in
+`src/ui/ui.jsx` (`I`, `Pop`, `MenuItem`, `Tip`, `Modal`, `Toggle`, `Resizer`, `ErrorBoundary`,
 `store`, `useStoredNumber`, `useSize`, `notify`, `openUrl`, `copyText`, `DiffStat`, `Kbd`, `InfoDot`).
 Never import demo data (`src/mockup/data.js`, `fakeSite.js`, `settingsData.js`) into `src/app/`.
 
@@ -24,8 +24,30 @@ Never import demo data (`src/mockup/data.js`, `fakeSite.js`, `settingsData.js`) 
 ## Renderer -> main bridge
 `window.zot.invoke(channel, payload)` returns a Promise of the handler's result.
 `window.zot.on(channel, cb)` subscribes to main -> renderer events and returns an unsubscribe function.
-In `src/app/` use the helper `import { api, on } from './api.js'` (`api('git:info', { cwd })`).
-`api` never rejects: a failed call resolves to `{ ok: false, error }`.
+Only `src/app/api.js` touches `window.zot` (lint rule `no-restricted-syntax`; `src/mockup/` is exempt). Everything else imports from it:
+`import { api, on } from './api.js'` (`api('git:info', { cwd })`). `api` never rejects: a failed call resolves to `{ ok: false, error }`.
+- `localPathOf(file)`: real path of a dropped or pasted File, `''` outside the desktop window or when there is none. A file
+  without a path is sent as `chats:attach { dataUrl, name }` instead (25 MB limit checked before reading).
+- `hostCaps()`: Promise of `app:info`'s `caps`, asked once and cached; `{}` outside the desktop window.
+- `openExternal(url)` (true if handled) and `setWindowTheme(t)`: window chrome, no-ops without the bridge.
+- Refusals that carry a flag besides `ok: false, error`: `missing: true` (no such channel, or not open to this caller),
+  `testBlocked: true` (switched off in automated tests), `invalid: true` (`{ ok: false, error: 'That request is not valid.', invalid: true }`:
+  the payload failed the channel's schema; only in enforce mode, see below).
+- Schemas (zod, `electron/api/shapes.cjs` holds the shared shapes; loading them costs about 49 ms at start, median of 3 runs under Electron's own Node, measured 2026-12-18): a channel's schema is checked after the missing/remote
+  check, so an unknown channel never answers `invalid`. In report mode a mismatch is only logged as
+  `SCHEMA MISMATCH <channel> <path>:<code>,...` (5 issues at most, `(root)` for the top, never a value) and the handler gets the
+  original payload; in enforce mode the request is refused and the handler gets the parsed value. A missing or non-object
+  payload is `{}` before parsing. `electron/api/unvalidated.json` lists the channels that have no schema yet.
+- Registry (`electron/api/registry.cjs`): `define(channel, { handler, input?, remote? })` (or `handle(channel, fn)`) adds a channel once
+  (a second definition is ignored and logged). `remote` is `'no' | 'read' | 'write'` and defaults to `'no'`: a channel nobody marked
+  does not exist for a remote caller (`missing: true`). `invoke(channel, payload, caller)` is the one path every request takes, in this
+  order: channel name check, prototype keys removed, test-mode block (`testBlocked`), the `ui:set` size limit, missing or not open to
+  this caller, schema check, handler (a thrown error becomes `{ ok: false, error }`, a `null` result becomes `{ ok: true }`).
+  `electron/api/transport-ipc.cjs` carries it over `zs:invoke` and `electron/api/events.cjs` sends events to every window.
+- Schema files: `electron/api/schemas.cjs` lists the groups and the mode of each (all four are `enforce`): `runChats` and `projects` in
+  `electron/services/store.schema.cjs`, `electron/drafts.schema.cjs`, `electron/services/tasks.schema.cjs`. A new group starts in
+  `report` mode and moves to `enforce` only when the unit suite and the eight app tests log no `SCHEMA MISMATCH` line
+  (`node tools/tests/schema-report.mjs` counts them; `tools/tests/schema-expected.json` lists the deliberate bad payloads of tests).
 
 ## Main-process services
 Each file `electron/services/<name>.cjs` exports `register(handle, ctx)`:
@@ -173,7 +195,8 @@ One list per project, stored in studio-state.json under `taskLists[projectId]`:
 `{ id, projectId, mode: 'separate'|'single', status: 'idle'|'running'|'paused'|'failed'|'stopped'|'done'|'waiting', goal, planChatKey,
 chatKey (single mode), provider, model, reasoning, current, plan: { status: 'running'|'ready'|'failed', runId, chatKey, prompt, error, count } | null,
 tasks: [{ id, title, prompt, status: 'pending'|'running'|'done'|'failed'|'skipped', chatKey, sessionPath, runId, startedAt, endedAt, error, checks }] }`.
-Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ ok, list }` or `{ ok: false, error }`.
+Limits: 50 tasks, title 200 and prompt 20000 characters (longer text is cut). Every call answers `{ ok, list }` or `{ ok: false, error }`;
+inputs are checked by `electron/services/tasks.schema.cjs` (see "Channel inputs checked by a schema" below, `invalid: true`).
 - `tasks:get { projectId }`, `tasks:add { projectId, title, prompt, after? }`, `tasks:update { projectId, id, patch: { title?, prompt?, status?: 'pending' } }`,
   `tasks:remove { projectId, id }`, `tasks:move { projectId, id, to }`, `tasks:clear { projectId, which: 'finished'|'all' }`,
   `tasks:setMode { projectId, mode }`. The running task cannot be changed, moved or removed.
@@ -204,7 +227,8 @@ Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ o
   not a failure; cleared when the task runs again).
 
 ### app (electron/main.cjs)
-- `app:info` -> `{ ok, version, zotVersion, zotFound, zotPath, zotMin, zotSupported, platform, home, user, userData, zotHome, packaged, testing }`.
+- `app:info` -> `{ ok, version, zotVersion, zotFound, zotPath, zotMin, zotSupported, platform, home, user, userData, zotHome, packaged, testing, caps }`. `caps` = `{ preview, lab, localFiles, settings, gitWrite, terminal }` (all `true` in the desktop window; a host
+  that cannot do one of them says `false` or leaves it out, and the UI hides that part. No screen reads it in 2A).
   `zotMin` is the oldest zot Studio was tested with (`'0.4.86'`, `MIN_VERSION` in `electron/zot-cli.cjs`); `zotSupported` is `true`, `false`
   (older than `zotMin`) or `null` (the version could not be read). `app:recheck` -> `{ ok, found, version, raw, path, supported }` asks zot
   again. When zot is older than `zotMin`, the notice `zot-old` (level `warn`, see `app:notices`) is set after the window is ready and
@@ -216,9 +240,9 @@ Limits: 50 tasks, title 200 and prompt 20000 characters. Every call answers `{ o
 - `projects:update` `{ id, patch }` (e.g. `{ dev: { cmd, port, path, lan } }`) -> `{ ok, project }`; event `projects:changed`
 ## UI modules (src/app/)
 Shared shapes: `project = { id, name, path, hue, archived, dev: { cmd, port, path, lan } | null }` (`null` project = a chat without a folder).
-`toast(message)` shows a short confirmation. Dangerous actions confirm with `Modal` from `src/mockup/ui.jsx`.
-Devices come from `src/mockup/devices.js` (`loadMyDevices`, `saveMyDevices`, `deviceLibrary`, `allDevices`, `defaultDevices`, `cleanDevices`): that file has no demo data and may be imported.
-Do NOT import `src/mockup/Panels.jsx`, `Changes.jsx`, `Preview.jsx`, `Lab.jsx`, `StatusBar.jsx`, `Chat.jsx`: they pull demo data. Copy what you need. `src/mockup/gitActions.js` (hover explanations for every Git action) and `src/mockup/themes.js` are safe to import.
+`toast(message)` shows a short confirmation. Dangerous actions confirm with `Modal` from `src/ui/ui.jsx`.
+Devices come from `src/ui/devices.js` (`loadMyDevices`, `saveMyDevices`, `deviceLibrary`, `allDevices`, `defaultDevices`, `cleanDevices`): that file has no demo data and may be imported.
+Do NOT import `src/mockup/Panels.jsx`, `Changes.jsx`, `Preview.jsx`, `Lab.jsx`, `StatusBar.jsx`, `Chat.jsx`: they pull demo data. Copy what you need. `src/ui/gitActions.js` (hover explanations for every Git action) and `src/ui/themes.js` are safe to import.
 
 - `src/app/GitUI.jsx` (git agent): `useGit(cwd)`, `StatusBar`, `ChangesPanel`, `GitPanel`, `BranchPicker`
 - `src/app/PreviewUI.jsx` + `src/app/Lab.jsx` (preview agent): `useDev(project)`, `DevPill`, `useSiteScan`, `ProblemList`, `PreviewPanel`, `ResponsiveBoard`, `DeviceManager`, Lab window
@@ -232,3 +256,26 @@ Do NOT import `src/mockup/Panels.jsx`, `Changes.jsx`, `Preview.jsx`, `Lab.jsx`, 
   progress: { [toolCallId]: text }, run: { runId, status: 'thinking'|'writing'|'tool'|'finishing', tool, startedAt } | null, queue, error, usage, lastUsage }`
   Blocks: `{ type: 'text', text }`, `{ type: 'reasoning', text }`, `{ type: 'tool_call', id, name, args }`,
   `{ type: 'tool_result', callId, isError, text, images }`, `{ type: 'image', src, mime }`.
+- Channel inputs checked by a schema (enforce mode; a payload that fails answers `{ ok: false, error: 'That request is not valid.',
+  invalid: true }` and never reaches the handler, which still makes its own checks). A chat key is a session file (absolute, `.jsonl`, a network share included)
+  or `new:<id>`; a session file is checked to be inside the sessions folder by the handler, not the schema.
+  `electron/services/store.schema.cjs`:
+  - `run:list {}` -> `{ ok, runs }`; `run:start { runId?, chatKey?, prompt? (10 000 000 characters at most), attachments? (50 records),
+    cwd? ('' or an absolute path, a network share included), sessionPath?, provider?, model?, reasoning?, parent?, widths? }` ->
+    `{ ok, runId, alias }` or `{ ok: false, error, busy? | limit? | folderMissing? | gone? | zotMissing? | invalid? }` (the window shows
+    `error` in the chat); `run:stop { runId?, chatKey? }`, `run:pause { runId?, chatKey?, pause? }`.
+  - `chats:list {}`, `chats:load { key (session file), limit? }`, `chats:app { key (session file) }`, `chats:setMeta { key, patch:
+    { title?, pinned?, unread?, parent?, quality?, app?, appPicked? } }`, `chats:remove { keys }`, `chats:fork { key }`,
+    `chats:search { query? }`, `chats:attach { files? (absolute paths), dataUrl?, name?, chatKey?, projectId? }`.
+  `electron/drafts.schema.cjs`: `drafts:get { keys? }`, `drafts:set { key, value }` (`key` starts with `zs.draft.` or `zs.atts.`;
+  `value` is text or a list of attachment records), `drafts:del { key?, keys? }`.
+  `electron/services/store.schema.cjs` (map `projects`): `projects:list {}`, `projects:create { mode?: 'existing'|'new'|'clone', path?,
+  parentDir? ('' or an absolute folder, a network share included), name?, cloneUrl?, github?: 'none'|'existing'|'new'|null, repo?,
+  newRepo?: { name?, private?, description? }, git? }` (in automated runs a clone or a GitHub step answers `testBlocked` before the
+  schema is checked), `projects:update { id, patch?: { name?, archived?, path?, app?, dev?: { cmd?, port?, path?, lan?, framework? } | null,
+  redetect?, addApp? (absolute folder), removeApp?, settings? } }` (`settings` holds only the project setting keys, each value or
+  `null`; counts, lengths and ranges as the handler allows them), `projects:remove { id, trashChats? }`.
+  `electron/services/tasks.schema.cjs`: every `tasks:*` call above, `projectId` and task `id` are ids (letters, digits, `.`, `_`, `-`);
+  `title` up to 2000 and `prompt` up to 10 000 000 characters are accepted and tasks.cjs cuts them to 200 and 20 000 as before;
+  `which` is `'finished'|'all'`, `mode` `'separate'|'single'`, `patch.status` a task state (only `'pending'` changes anything).
+  Every one of these may also answer `invalid: true`.

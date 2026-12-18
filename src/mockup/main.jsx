@@ -1,13 +1,13 @@
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
-import './mockup.css';
-import './lab.css';
-import './v4.css';
-import { ErrorBoundary } from './ui.jsx';
+import '../ui/mockup.css';
+import '../ui/lab.css';
+import '../ui/v4.css';
+import { ErrorBoundary } from '../ui/ui.jsx';
 import Mockup from './Mockup.jsx';
 import Lab from './Lab.jsx';
-import { applyTheme, savedThemeId } from './themes.js';
+import { applyTheme, savedThemeId } from '../ui/themes.js';
 
 const isLab = location.hash.startsWith('#lab');
 if (isLab) applyTheme(savedThemeId());

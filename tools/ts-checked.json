@@ -1,0 +1,21 @@
+[
+  "electron/api/events.cjs",
+  "electron/api/registry.cjs",
+  "electron/api/schemas.cjs",
+  "electron/api/shapes.cjs",
+  "electron/api/transport-ipc.cjs",
+  "electron/drafts.schema.cjs",
+  "electron/owned-files.cjs",
+  "electron/services/store.schema.cjs",
+  "electron/services/tasks.schema.cjs",
+  "electron/state-migrate.cjs",
+  "tools/tests/schema-report.mjs",
+  "tools/tests/unit/api-channels.test.mjs",
+  "tools/tests/unit/api-schemas.test.mjs",
+  "tools/tests/unit/owned-files.test.mjs",
+  "tools/tests/unit/schema-report.test.mjs",
+  "tools/tests/unit/schemas-store.test.mjs",
+  "tools/tests/unit/schemas-tasks.test.mjs",
+  "tools/tests/unit/state-migrate.test.mjs",
+  "tools/tests/unit/ts-checked.test.mjs"
+]

@@ -2,7 +2,7 @@
 // shared Settings primitives exported there (only at render time, so the two modules may import each other).
 import { useEffect, useState } from 'react';
 import { Copy, FlaskConical, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
-import { I, copyText } from '../../mockup/ui.jsx';
+import { I, copyText } from '../../ui/ui.jsx';
 import { api, on } from '../api.js';
 import { Busy, Fail, Group, Hit, Loaded, Row, Select, useLoad, usePending, useS, useStudio } from '../Settings.jsx';
 

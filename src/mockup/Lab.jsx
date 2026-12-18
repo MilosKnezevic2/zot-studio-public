@@ -6,9 +6,9 @@ import {
   Minus, Apple, Bot, AppWindow, Globe, Hand, Type, Grid3x3, ShieldAlert, Play, CircleCheck, ExternalLink, Lock,
   Signal, Wifi, BatteryFull, ChevronLeft, ChevronRight, Share, BookOpen, Copy as Tabs, X, Square, LoaderCircle, Info,
 } from 'lucide-react';
-import { I, useSize, Toggle, Resizer, ErrorBoundary, useStoredNumber, setNotifier } from './ui.jsx';
+import { I, useSize, Toggle, Resizer, ErrorBoundary, useStoredNumber, setNotifier } from '../ui/ui.jsx';
 import { WidthTrack, parseBreakpoints } from './Panels.jsx';
-import { deviceLibrary, loadMyDevices } from './devices.js';
+import { deviceLibrary, loadMyDevices } from '../ui/devices.js';
 import { fakeSiteHtml, SITE_PAGES, pagePath, isSiteRoute } from './fakeSite.js';
 import { audit as auditDoc } from './audit.js';
 import { useSiteScan, ProblemList } from './Preview.jsx';

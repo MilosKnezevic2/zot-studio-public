@@ -11,6 +11,7 @@ const os = require('os');
 // The per-version copies of the state file (studio-state.before-<version>.json) stay out of backups.
 const SNAPSHOT_PREFIX = require('../state-snapshot.cjs').PREFIX.toLowerCase();
 
+const { readBackupInfo } = require('../owned-files.cjs');
 const IS_WIN = process.platform === 'win32';
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const emsg = (e) => String((e && e.message) || e);
@@ -58,9 +59,7 @@ async function listBackups(dir) {
     let bytes = null;
     let files = null;
     try {
-      const m = JSON.parse(await fsp.readFile(path.join(file, 'backup.json'), 'utf8'));
-      if (Number.isFinite(m.bytes)) bytes = m.bytes;
-      if (Number.isFinite(m.files)) files = m.files;
+      ({ bytes, files } = readBackupInfo(JSON.parse(await fsp.readFile(path.join(file, 'backup.json'), 'utf8'))));
     } catch { /* measured below */ }
     if (bytes === null) { const m = await measure(file, 50000); bytes = m.bytes; files = m.files; }
     const t = e.name.replace(/^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, '$1:$2:$3.$4Z');
@@ -229,7 +228,7 @@ function backupNow(p, o) {
           stat.files++; stat.bytes += s.size;
         } catch { stat.failed++; if (stat.failedNames.length < 20) stat.failedNames.push(`studio/${e.name}`); }
       }
-      await fsp.writeFile(path.join(tmp, 'backup.json'), JSON.stringify({ time: new Date(at).toISOString(), ...reason, files: stat.files, bytes: stat.bytes, skipped: stat.skipped, failed: stat.failed, tooBig: stat.tooBig, notCopied: [...stat.bigNames, ...stat.failedNames] }, null, 2) + '\n');
+      await fsp.writeFile(path.join(tmp, 'backup.json'), JSON.stringify({ version: 1, time: new Date(at).toISOString(), ...reason, files: stat.files, bytes: stat.bytes, skipped: stat.skipped, failed: stat.failed, tooBig: stat.tooBig, notCopied: [...stat.bigNames, ...stat.failedNames] }, null, 2) + '\n');
       await fsp.rename(tmp, path.join(dir, name));
     } catch (e) {
       await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});

@@ -1,12 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
-import './mockup/mockup.css';
-import './mockup/lab.css';
-import './mockup/v4.css';
+import './ui/mockup.css';
+import './ui/lab.css';
+import './ui/v4.css';
 import './app/app.css';
-import { ErrorBoundary } from './mockup/ui.jsx';
-import { applyTheme, savedThemeId } from './mockup/themes.js';
+import { ErrorBoundary } from './ui/ui.jsx';
+import { applyTheme, savedThemeId } from './ui/themes.js';
 import App from './app/App.jsx';
 import Lab from './app/Lab.jsx';
 

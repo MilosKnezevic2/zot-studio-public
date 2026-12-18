@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "appVersion": "1.4.1",
+  "zotPath": "C:\\tools\\zot.exe",
+  "lastChat": null,
+  "seeded": true,
+  "projects": [
+    { "id": "p-aaa111", "name": "Demo site", "path": "C:\\work\\demo", "hue": 120, "archived": false,
+      "dev": { "cmd": "npm run dev", "port": 3000, "path": "/", "lan": false },
+      "apps": { "web": { "cmd": "npm start", "port": 4000, "path": "/app", "framework": "next" }, "../bad": { "port": 1 } },
+      "settings": { "model": "claude-haiku-4-5" } },
+    { "id": "p-aaa111", "name": "", "path": "C:\\work\\second", "hue": "red", "dev": 5, "missing": true },
+    { "name": "No path" }
+  ],
+  "chatMeta": {
+    "chat-1": { "title": "First chat", "pinned": true, "unread": 1, "parent": null },
+    "chat-2": "broken"
+  },
+  "settings": { "theme": "dark", "context.awareness": true },
+  "ui": { "sidebarWidth": 280 },
+  "media": [ { "file": "C:\\work\\demo\\a.png", "kind": "image" }, { "kind": "image" } ],
+  "mediaGone": {}
+}
