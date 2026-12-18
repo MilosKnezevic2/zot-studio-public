@@ -914,6 +914,8 @@ test('error messages: raw git text becomes plain English, secrets are masked', a
   const cases = [
     ['fatal: not a git repository (or any of the parent directories): .git', 'notRepo', /not a git project/i],
     ["fatal: Unable to create 'C:/x/.git/index.lock': File exists.\n\nAnother git process seems to be running", 'locked', /another git program is using this folder/i],
+    // two Studios commit at the same moment: the other one moved HEAD between our read and our write
+    ["fatal: cannot lock ref 'HEAD': is at 63a19bd502ae7d3049207abd5c490da33b92ec03 but expected 9fb773f63d140810055ac9eb9334ae48b8a0d31b", 'indexLocked', /another git program is using this folder/i],
     ["remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/a/b.git/'", 'auth', /sign in/i],
     ["fatal: could not read Username for 'https://github.com': terminal prompts disabled", 'auth', /sign in/i],
     ['git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.', 'auth', /sign in/i],

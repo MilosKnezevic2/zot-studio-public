@@ -463,6 +463,23 @@ await test('U-beta9 a ready beta is dropped once the channel is Stable, whatever
     eq(exeHits(), [], 'nothing downloaded');
   } finally { site.onHit = null; idle = 0; delete prefs['update.channel']; }
 });
+await test('U-throw a download that throws (folder cannot be made) ends as an error, and the next check downloads again', async () => {
+  fs.rmSync(UPD, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(UPD), { recursive: true });
+  fs.writeFileSync(UPD, 'a file where the update folder should be'); // mkdir throws, as when a virus scanner holds it
+  try {
+    publish('1.3.3', 'stable 1.3.3');
+    await U.check();
+    let s;
+    try { s = await U.waitDownload(); } catch (e) { throw new Error('the download threw out of the job: ' + e.message); }
+    ok(!s.downloading && !s.ready, 'not stuck in Downloading: ' + JSON.stringify(s));
+    ok(/download stopped/i.test(s.downloadError || ''), 'the error is shown: ' + s.downloadError);
+    fs.rmSync(UPD, { force: true });
+    await U.check();
+    s = await U.waitDownload();
+    ok(s.ready && s.readyVersion === '1.3.3', 'the next check downloads it: ' + JSON.stringify(s));
+  } finally { try { if (fs.statSync(UPD).isFile()) fs.rmSync(UPD, { force: true }); } catch { /* gone */ } }
+});
 await test('U11 the latest.yml that electron-builder writes is read correctly', async () => {
   const real = path.join(here, '..', '..', '..', 'release', 'latest.yml');
   if (!fs.existsSync(real)) { console.log('     (no release\\latest.yml here, skipped)'); return; }

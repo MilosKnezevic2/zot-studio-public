@@ -4,6 +4,11 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.5.0-beta.2 - 2026-12-17
+
+- If an update download fails in an unexpected way (for example a virus scanner holds the file), Studio shows the error and tries again at the next check. Before, it could stay on "Downloading" until Studio was restarted.
+- When two Studio windows commit in the same project at the same moment, the message now says another Git program is using the folder, as for other Git locks.
+
 ## 1.5.0-beta.1 - 2026-12-12
 
 - Every release now runs automatic checks first (code mistakes, file sizes and the full test suite). A failing check stops the release.

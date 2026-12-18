@@ -209,7 +209,8 @@ async function check() {
       return fail('This version is no longer offered.', { dropped: true });
     };
     const job = (async () => {
-      const d = await download(rel);
+      // A throw (the folder cannot be made, a virus scanner holds the file) is an error like any other, never "Downloading" forever.
+      const d = await download(rel).catch(e => fail('The download stopped: ' + errText(e)));
       if (!d.ok) {
         done(); snapshot({ downloadError: d.error });
         if (ctx && ctx.log) ctx.log('update download failed', d.error);
@@ -226,7 +227,7 @@ async function check() {
       if (ctx) ctx.emit('update:ready', { version: rel.version });
       if (ctx && ctx.audit) ctx.audit('update.downloaded', { version: rel.version });
       return d;
-    })();
+    })().catch(e => { done(); snapshot({ downloadError: errText(e) }); return fail(errText(e)); });
     downloading = job;
     return snapshot({});
   }

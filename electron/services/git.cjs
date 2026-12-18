@@ -314,7 +314,7 @@ async function explain(res, root) {
   if (/cannot lock ref '[^']*': unable to create '[^']*\.lock': (invalid argument|no such file or directory|filename too long)/.test(t)) {
     return out('Windows cannot store a branch with this name. Use letters, numbers, dashes and slashes, and keep it short.', { invalidName: true });
   }
-  if (/index\.lock|unable to create '.*\.lock'|another git process seems to be running/.test(t)) {
+  if (/index\.lock|unable to create '.*\.lock'|another git process seems to be running|cannot lock ref '[^']*': is at [0-9a-f]+ but expected/.test(t)) {
     return out('Another Git program is using this folder. Close it (or wait a moment) and try again.', { locked: true, indexLocked: true });
   }
   // refs/heads/feat cannot exist next to refs/heads/feat/one: Git reports this as a lock problem, but it is a naming clash
