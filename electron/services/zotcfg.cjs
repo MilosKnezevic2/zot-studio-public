@@ -288,10 +288,9 @@ function runProc(file, args, o) {
 }
 
 const zotEnv = (o) => ({ ...process.env, ZOT_HOME: o.home, NO_COLOR: '1', ...(o.runAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}) });
-const runZot = (o, args, extra) => runProc(o.zotPath, [...o.zotPrefixArgs, ...args], { env: zotEnv(o), cwd: fs.existsSync(o.userHome) ? o.userHome : undefined, ...(extra || {}) });
+const runZot = (o, args, extra) => zcli.whenFree().then(() => runProc(o.zotPath, [...o.zotPrefixArgs, ...args], { env: zotEnv(o), cwd: fs.existsSync(o.userHome) ? o.userHome : undefined, ...(extra || {}) }));
 const stripAnsi = (s) => String(s || '').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
 const NOT_FOUND = 'zot was not found. Choose where zot is installed in Settings, About.';
-
 function whichZot(o) {
   const p = o.zotPath;
   if (path.isAbsolute(p)) return p;
@@ -1317,7 +1316,7 @@ const STUDIO = {
   'data.crashRecovery': [true, isBool],
   'data.backupFolder': ['', v => typeof v === 'string' && v.length <= 500 && !/[\u0000-\u001f]/.test(v) && (v === '' || path.isAbsolute(v))],
   'data.autoBackup': [true, isBool], 'data.keepBackups': [10, v => Number.isInteger(v) && v >= 1 && v <= 100],
-  'update.channel': ['stable', v => v === 'stable' || v === 'beta'],
+  'update.channel': ['stable', v => v === 'stable' || v === 'beta'], 'zot.autoUpdate': [true, isBool],
 };
 
 async function studioGet(_p, o) {
@@ -1343,7 +1342,8 @@ async function studioSet(p, o) {
     if (!STUDIO[k][1](patch[k])) return fail(`${k} has a value that is not allowed.`);
   }
   for (const k of Object.keys(patch)) await o.settings.set(k, Array.isArray(patch[k]) ? [...new Set(patch[k])] : patch[k]);
-  // A new update channel is checked at once (updates.cjs; it does nothing when updates are off). Not awaited.
+  // A new update channel, or zot updates turned on, is checked at once (nothing happens when updates are off). Not awaited.
+  if ('zot.autoUpdate' in patch) { try { require('./zotupdate.cjs').settingChanged(); } catch { /* not available */ } }
   if ('update.channel' in patch) { try { require('./updates.cjs').channelChanged(); } catch { /* updates not available */ } }
   return studioGet(null, o);
 }

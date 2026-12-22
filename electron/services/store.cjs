@@ -913,8 +913,8 @@ async function startRunNow(o, prompt, wanted, chatKey, sessionPathIn, token, int
     if (dir && awEnv) args.push('--ext', dir);
   } catch (e) { ctx.log('studio extension not added', e); awEnv = null; }
   if (internal.plan && !awEnv) return { ok: false, error: 'Studio could not prepare the planning tool for zot. Try again, or write the tasks yourself.' };
-  if (!usesFake()) { const zp = ctx.zotPath(); if (path.isAbsolute(String(zp || '')) && !(await exists(zp))) return { ok: false, error: 'zot was not found on this computer. Set it up first.', zotMissing: true }; }
-  let proc;
+  await zcli.whenFree(); if (!usesFake()) { const zp = ctx.zotPath(); if (path.isAbsolute(String(zp || '')) && !(await exists(zp))) return { ok: false, error: 'zot was not found on this computer. Set it up first.', zotMissing: true }; }
+  await zcli.whenFree(); let proc; // a zot update may be swapping zot.exe right now
   try {
     proc = spawnZot(args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', ZOT_STUDIO: '1', ...(awEnv || {}), ...(internal.plan && awEnv ? { ZOT_STUDIO_PLAN: '1' } : {}) } });
   } catch (e) { return { ok: false, error: 'zot could not be started: ' + e.message, zotMissing: true }; }
@@ -1137,7 +1137,7 @@ async function commitMessage({ cwd }) {
   const diff = await g(['diff', 'HEAD', '--unified=1']);
   const body = `Changed files:\n${status.stdout.slice(0, 4000)}\n\nSummary:\n${stat.stdout.slice(0, 3000)}\n\nDiff (may be cut):\n${diff.stdout.slice(0, 22000)}`;
   const ask = 'Write a Git commit message for the changes below. First line: imperative, at most 72 characters, no trailing period. Then a blank line and one to three short lines saying what changed and why. Plain text only: no code fences, no quotes, no preamble.\n\n' + body;
-  return new Promise(resolve => {
+  await zcli.whenFree(); return new Promise(resolve => {
     let out = '', err = '', done = false;
     const finish = (r) => { if (!done) { done = true; clearTimeout(t); resolve(r); } };
     let p;

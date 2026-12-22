@@ -185,8 +185,9 @@ async function runReview({ projectId, cwd, chatKey, devUrl, provider, model }) {
   const job = { kind: 'review', stopped: false, child: null };
   jobs.set(key, job);
   ctx.emit('review:progress', { chatKey, projectId, status: 'started' });
+  await zcli.whenFree();
   const t0 = Date.now();
-  const res = await new Promise(resolve => {
+  const res = job.stopped ? fail('The tester was stopped.', { stopped: true }) : await new Promise(resolve => {
     let child;
     try { child = spawnZot(args, { cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', ZOT_STUDIO: '1' } }); } catch (e) { return resolve(fail('zot could not be started: ' + errText(e))); }
     job.child = child;

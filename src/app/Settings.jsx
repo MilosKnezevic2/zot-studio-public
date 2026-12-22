@@ -199,7 +199,7 @@ export function Row({ icon, label, sub, find = '', off, stack, children }) {
   );
 }
 
-function SwRow({ on: isOn, onChange, disabled, label, ...rest }) {
+export function SwRow({ on: isOn, onChange, disabled, label, ...rest }) {
   return <Row label={label} {...rest}><Sw on={isOn} onChange={onChange} disabled={disabled} label={typeof label === 'string' ? label : undefined} /></Row>;
 }
 

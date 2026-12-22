@@ -152,6 +152,24 @@ is downloaded.
   `latest.yml`, `beta/latest.yml` and `v<version>/<name>`; `update:testLog` (registered only with a test URL) -> `{ ok, hits }`
   returns its request log (`tools/tests/upd-server.mjs`, `/__log`).
 
+### zot updates (electron/services/zotupdate.cjs, zot-release.cjs, zot-swap.cjs)
+Keeps the `zot` CLI at its newest release without asking. Only in the packaged app on Windows, setting `zot.autoUpdate` (default true).
+- `zotUpdate:status` `{}` -> `{ ok, enabled, on, state: 'idle' | 'current' | 'waiting' | 'downloading' | 'error' | 'unsupported', version?, latest?,
+  error?, checkedAt?, last: { version, from, at } | null }`. Event `zotUpdate:done { version, from }` after a successful swap.
+- 45 s after start, then hourly: `checksums.txt` of the newest release of `patriceckhart/zot` (names the version and the SHA-256; no API
+  call). A newer version is downloaded and checked against that SHA-256. zot releases carry no signature, so this is the same trust as
+  `zot update` and zot's installer: GitHub over https plus the checksum.
+- The new exe is written next to zot.exe as `zot.studio-new.exe` and tried there with an empty zot home: `--version` must match and
+  `--help` must list every option Studio passes (`NEEDED`). Then one test chat (`zot-probe.cjs`): a server on 127.0.0.1 plays the model
+  (zot's llama.cpp provider, no tokens, none of the person's keys), and the live output and the saved chat are read with Studio's own readers.
+  30 s at most. Not covered: the zot extension (`--ext`) and the real AI providers.
+- The swap happens only when no zot started by Studio runs (`zot-cli.cjs`: `holdStarts`, `whenFree`, `onIdle`); starts wait meanwhile, 45 s at
+  most. A zot in a terminal keeps running from the renamed old file. The old exe stays as `zot.studio-prev.exe` and goes back when
+  `--version` fails after the swap. A version that failed 3 times is skipped (`<userData>/zot-update.json`, also used to repair a swap that a crash stopped).
+- Left alone, with a reason in `error`: a link or package manager shim, a version 0.0.0 (own build), a folder Studio may not write to.
+- Tests: `ZOT_STUDIO_ZOT_UPDATE_URL=http://127.0.0.1:<port>/` and `ZOT_STUDIO_TEST_ZOT_EXE` (inside %TEMP%\zot-studio-test), both needed;
+  `ZOT_STUDIO_ZOT_UPDATE_FIRST_MS`. Fakes: `tools/tests/zot-fakes.mjs`.
+
 ### site check (electron/services/sitecheck.cjs)
 - `site:scan` `{ id, baseUrl, widths: [360, 393, ...], maxPages?, startPath? }` -> `{ ok, issues, pages: [{ path, title, status }], failed: [{ path, msg }], widths, cancelled, ms, pagesTruncated }`
   issue = `{ id, route, path, title, type: 'overflow'|'break'|'toobig'|'tap'|'small'|'zoom'|'alt', sev: 'error'|'warn', label, sel, sitePath (css path), msg, amount, count, widths: [...], worstW }`

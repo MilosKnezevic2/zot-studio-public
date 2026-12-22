@@ -45,7 +45,7 @@ tools\tests\app-bg.bat a13-settings
 `tools\tests\<name>.js` inside it. It returns at once; the result is in `tools\tests\out\<name>.log`
 (`SUMMARY x/y passed`) with a screenshot next to it. `tools\tests\<name>.env.bat`, if present, sets extra
 variables for that test (for example `ui-build.env.bat` points it at the `.tmp-ui` build).
-`tools\tests\stop-test-electrons.ps1` stops test windows only. The current set is `a11` to `a18` (`a18-zot-old`: the warning for an older zot).
+`tools\tests\stop-test-electrons.ps1` stops test windows only. The current set is `a11` to `a19` (`a18-zot-old`: the warning for an older zot; `a19-zot-update`: zot updates itself).
 
 In test mode the app never changes anything on GitHub, never signs in, never clones and never kills processes;
 the folder picker returns the test's work folder.

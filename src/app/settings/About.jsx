@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Copy, FlaskConical, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
 import { I, copyText } from '../../ui/ui.jsx';
 import { api, on } from '../api.js';
-import { Busy, Fail, Group, Hit, Loaded, Row, Select, useLoad, usePending, useS, useStudio } from '../Settings.jsx';
+import { Busy, Fail, Group, Hit, Loaded, Row, Select, SwRow, useLoad, usePending, useS, useStudio } from '../Settings.jsx';
 
 // New versions come from GitHub Releases (tools/release.bat publishes them). Studio checks every 30 minutes (Beta
 // channel: every 5), downloads and checks a newer installer, and installs it by itself when it is idle or closed.
@@ -49,9 +49,37 @@ function UpdatesGroup({ version }) {
             <Select value={chan} options={CHANNELS} label="Update channel" disabled={!stu.v || stu.busy('update.channel')} onChange={v => stu.save({ 'update.channel': v })} />
           </Row>
         )}
+        <ZotUpdateRow />
       </div>
     </Group>
   );
+}
+
+// zot itself is updated in the background too (electron/services/zotupdate.cjs). One line says where it stands.
+function zotLine(z) {
+  if (!z) return 'Studio installs new zot versions by itself.';
+  if (!z.enabled) return 'Off when Studio runs from source. The installed app keeps zot up to date.';
+  if (!z.on) return 'Off. zot stays at the version you have.';
+  if (z.state === 'error' || z.state === 'unsupported') return z.error;
+  if (z.state === 'downloading') return `Downloading zot ${z.latest}…`;
+  if (z.state === 'waiting') return `zot ${z.latest} is ready. It is installed as soon as no chat is working.`;
+  const at = z.last && z.last.version === z.version && Date.parse(z.last.at);
+  if (z.state === 'current') return `You have the newest zot (${z.version})${at ? `, updated on ${new Date(at).toLocaleDateString()}` : ''}.`;
+  return 'Studio installs new zot versions by itself when no chat is working.';
+}
+function ZotUpdateRow() {
+  const stu = useStudio();
+  const [z, setZ] = useState(null);
+  const on1 = !stu.v || stu.v['zot.autoUpdate'] !== false;
+  useEffect(() => {
+    let alive = true;
+    const load = () => api('zotUpdate:status').then(r => { if (alive && r && r.ok) setZ(r); });
+    load();
+    // The state changes in the background while this page is open; the answer comes from memory.
+    const t = setInterval(load, 2000), off = on('zotUpdate:done', load);
+    return () => { alive = false; clearInterval(t); off(); };
+  }, [on1]);
+  return <SwRow icon={Terminal} label="Keep zot up to date" sub={zotLine(z)} find="zot update version automatic cli" on={on1} disabled={!stu.v || stu.busy('zot.autoUpdate')} onChange={v => stu.save({ 'zot.autoUpdate': v })} />;
 }
 
 export function AboutSection() {

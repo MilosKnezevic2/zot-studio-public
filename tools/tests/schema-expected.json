@@ -22,5 +22,11 @@
     "channel": "tasks:setMode",
     "issues": "mode:invalid_value",
     "why": "a17-tasks-stress.js S9: wrong input (mode: 'parallel') must be refused without a crash."
+  },
+  {
+    "log": "a19-zot-update.log",
+    "channel": "zotUpdate:status",
+    "issues": "(root):unrecognized_keys",
+    "why": "a19-zot-update.js: a payload with an unknown key ({ x: 1 }) must be refused."
   }
 ]

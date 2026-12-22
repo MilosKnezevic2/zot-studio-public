@@ -1,101 +1,152 @@
-// Renders the Zot Studio app icon with zero npm dependencies.
+// Builds the Zot Studio app icon from the logo, with zero npm dependencies.
 //   node tools/make-icon.mjs
-// Outputs build/icon.png (512x512) and build/icon.ico (PNG-embedded 256/64/48/32/16).
-import { deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Reads build/logo.png (the owner's logo: 8-bit RGBA, square, transparent around the tile).
+// Writes build/icon.png (512x512, window icon) and build/icon.ico (PNG entries 256..16, installer and taskbar).
+import { deflateSync, inflateSync } from 'node:zlib';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'build');
+const SOURCE = join(outDir, 'logo.png');
+const MARGIN = 0.02;      // transparent margin around the tile, per side
+const ICO_SIZES = [256, 128, 64, 48, 40, 32, 24, 20, 16];
 
-// ---------- geometry (unit square 0..1) ----------
-const PAD = 0.035;              // transparent margin around the tile
-const TILE = 1 - 2 * PAD;
-const RADIUS = 0.22 * TILE;     // ~22% corner radius
-
-const C1 = [0xd4, 0xf7, 0x5c];  // top-left (lime, the app's accent)
-const C2 = [0xa8, 0xe0, 0x2c];  // bottom-right
-const INK = [0x0b, 0x0c, 0x0e]; // graphite letter
-
-// "Z" made of three thick strokes.
-const ZL = 0.27, ZR = 0.73;      // left/right extent
-const BAR = 0.115;               // bar thickness
-const TOP = 0.255, BOT = 0.745;  // outer top / bottom of the glyph
-const DIAG = 0.175;              // horizontal width of the diagonal stroke
-
-const topBar = [[ZL, TOP], [ZR, TOP], [ZR, TOP + BAR], [ZL, TOP + BAR]];
-const botBar = [[ZL, BOT - BAR], [ZR, BOT - BAR], [ZR, BOT], [ZL, BOT]];
-// Parallelogram running from the top bar's right end to the bottom bar's left end.
-const diag = [
-  [ZR - DIAG, TOP + BAR * 0.5],
-  [ZR, TOP + BAR * 0.5],
-  [ZL + DIAG, BOT - BAR * 0.5],
-  [ZL, BOT - BAR * 0.5],
-];
-const zShapes = [topBar, botBar, diag];
-
-function inConvex(poly, x, y) {
-  let sign = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const [ax, ay] = poly[i];
-    const [bx, by] = poly[(i + 1) % poly.length];
-    const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-    if (cross !== 0) {
-      const s = cross > 0 ? 1 : -1;
-      if (sign === 0) sign = s;
-      else if (s !== sign) return false;
+// ---------- PNG decoder (8-bit RGBA or RGB, non-interlaced) ----------
+function decodePNG(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
+  let pos = 8, width = 0, height = 0, type = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const name = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (name === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4); type = data[9];
+      if (data[8] !== 8 || (type !== 6 && type !== 2) || data[12] !== 0) throw new Error('logo must be 8-bit RGB(A), not interlaced');
+    } else if (name === 'IDAT') idat.push(data);
+    else if (name === 'IEND') break;
+    pos += 12 + len;
+  }
+  const bpp = type === 6 ? 4 : 3;
+  const stride = width * bpp;
+  const raw = inflateSync(Buffer.concat(idat));
+  const px = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (stride + 1)];
+    const src = y * (stride + 1) + 1, dst = y * stride;
+    for (let i = 0; i < stride; i++) {
+      const x = raw[src + i];
+      const a = i >= bpp ? px[dst + i - bpp] : 0;
+      const b = y > 0 ? px[dst - stride + i] : 0;
+      const c = y > 0 && i >= bpp ? px[dst - stride + i - bpp] : 0;
+      let v;
+      if (f === 0) v = x;
+      else if (f === 1) v = x + a;
+      else if (f === 2) v = x + b;
+      else if (f === 3) v = x + ((a + b) >> 1);
+      else if (f === 4) {
+        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+      } else throw new Error('bad PNG filter ' + f);
+      px[dst + i] = v & 255;
     }
   }
-  return true;
+  const rgba = new Uint8Array(width * height * 4);
+  for (let i = 0, j = 0; i < width * height; i++, j += bpp) {
+    rgba[i * 4] = px[j]; rgba[i * 4 + 1] = px[j + 1]; rgba[i * 4 + 2] = px[j + 2];
+    rgba[i * 4 + 3] = bpp === 4 ? px[j + 3] : 255;
+  }
+  return { width, height, rgba };
 }
 
-function inZ(x, y) {
-  for (const p of zShapes) if (inConvex(p, x, y)) return true;
-  return false;
+// ---------- crop to the tile, premultiplied float image ----------
+function cropSquare(img) {
+  const { width, height, rgba } = img;
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (rgba[(y * width + x) * 4 + 3] > 16) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  }
+  if (x1 < 0) throw new Error('logo is empty');
+  const side = Math.ceil(Math.max(x1 - x0 + 1, y1 - y0 + 1) / (1 - 2 * MARGIN));
+  const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+  const ox = Math.round(cx - side / 2), oy = Math.round(cy - side / 2);
+  // Premultiplied RGBA floats; outside the source is transparent. The tile is drawn with alpha ~251-253:
+  // make it fully opaque so the icon does not let the taskbar shine through.
+  const out = new Float32Array(side * side * 4);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const sx = ox + x, sy = oy + y;
+    if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
+    const s = (sy * width + sx) * 4, d = (y * side + x) * 4;
+    let a = rgba[s + 3] / 255;
+    if (a >= 0.94) a = 1;
+    out[d] = rgba[s] / 255 * a; out[d + 1] = rgba[s + 1] / 255 * a; out[d + 2] = rgba[s + 2] / 255 * a; out[d + 3] = a;
+  }
+  return { side, px: out };
 }
 
-function inTile(x, y) {
-  // signed distance to a rounded box
-  const cx = 0.5, cy = 0.5, h = TILE / 2 - RADIUS;
-  const qx = Math.abs(x - cx) - h;
-  const qy = Math.abs(y - cy) - h;
-  const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
-  const d = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - RADIUS;
-  return d <= 0;
-}
-
-// ---------- rasteriser (4x4 supersampling) ----------
-function render(size) {
-  const SS = 4;
-  const n = SS * SS;
-  const px = Buffer.alloc(size * size * 4);
-  for (let py = 0; py < size; py++) {
-    for (let pxi = 0; pxi < size; pxi++) {
-      let bg = 0, z = 0;
-      for (let sy = 0; sy < SS; sy++) {
-        for (let sx = 0; sx < SS; sx++) {
-          const x = (pxi + (sx + 0.5) / SS) / size;
-          const y = (py + (sy + 0.5) / SS) / size;
-          if (inTile(x, y)) {
-            bg++;
-            if (inZ(x, y)) z++;
-          }
+// ---------- area-average downscale (exact pixel footprint) ----------
+function resize(src, size) {
+  const { side, px } = src;
+  const scale = side / size;
+  const out = new Float32Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const fy0 = y * scale, fy1 = fy0 + scale;
+    for (let x = 0; x < size; x++) {
+      const fx0 = x * scale, fx1 = fx0 + scale;
+      let r = 0, g = 0, b = 0, a = 0, w = 0;
+      for (let sy = Math.floor(fy0); sy < Math.ceil(fy1); sy++) {
+        const wy = Math.min(fy1, sy + 1) - Math.max(fy0, sy);
+        for (let sx = Math.floor(fx0); sx < Math.ceil(fx1); sx++) {
+          const wx = Math.min(fx1, sx + 1) - Math.max(fx0, sx);
+          const k = wx * wy, i = (sy * side + sx) * 4;
+          r += px[i] * k; g += px[i + 1] * k; b += px[i + 2] * k; a += px[i + 3] * k; w += k;
         }
       }
-      const o = (py * size + pxi) * 4;
-      if (bg === 0) continue; // fully transparent
-      const cx = (pxi + 0.5) / size, cy = (py + 0.5) / size;
-      const t = Math.min(1, Math.max(0, ((cx - PAD) + (cy - PAD)) / (2 * TILE)));
-      const k = z / bg; // share of white within covered area
-      for (let c = 0; c < 3; c++) {
-        const g = C1[c] + (C2[c] - C1[c]) * t;
-        px[o + c] = Math.round(g + (INK[c] - g) * k);
-      }
-      px[o + 3] = Math.round((bg / n) * 255);
+      const o = (y * size + x) * 4;
+      out[o] = r / w; out[o + 1] = g / w; out[o + 2] = b / w; out[o + 3] = a / w;
     }
   }
-  return px;
+  return out;
+}
+
+// Light unsharp mask (colour only) for the small sizes, so the Z stays crisp at 16-48 px.
+function sharpen(px, size, amount) {
+  const out = new Float32Array(px.length);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const o = (y * size + x) * 4;
+    out[o + 3] = px[o + 3]; // alpha stays as is: a sharpened edge would get a dark ring
+    for (let c = 0; c < 3; c++) {
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy < 0 || xx < 0 || yy >= size || xx >= size) continue;
+        sum += px[(yy * size + xx) * 4 + c]; n++;
+      }
+      out[o + c] = Math.min(1, Math.max(0, px[o + c] + amount * (px[o + c] - sum / n)));
+    }
+    if (out[o + 3] <= 0) { out[o] = out[o + 1] = out[o + 2] = 0; continue; }
+    for (let c = 0; c < 3; c++) out[o + c] = Math.min(out[o + c], out[o + 3]);
+  }
+  return out;
+}
+
+function toRGBA8(px, size) {
+  const out = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const a = px[i * 4 + 3];
+    if (a <= 0) continue;
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(Math.min(1, px[i * 4 + c] / a) * 255);
+    out[i * 4 + 3] = Math.round(a * 255);
+  }
+  return out;
+}
+
+function render(src, size) {
+  let px = resize(src, size);
+  if (size <= 48) px = sharpen(px, size, size <= 24 ? 0.6 : 0.4);
+  return toRGBA8(px, size);
 }
 
 // ---------- PNG encoder ----------
@@ -172,15 +223,15 @@ function encodeICO(images) {
 }
 
 // ---------- main ----------
-mkdirSync(outDir, { recursive: true });
+const src = cropSquare(decodePNG(readFileSync(SOURCE)));
+console.log(`build/logo.png  cropped to ${src.side}x${src.side}`);
 
-const big = encodePNG(render(512), 512);
+const big = encodePNG(render(src, 512), 512);
 writeFileSync(join(outDir, 'icon.png'), big);
 console.log(`build/icon.png  512x512  ${big.length} bytes`);
 
-const icoSizes = [256, 64, 48, 32, 16];
-const images = icoSizes.map((size) => ({ size, png: encodePNG(render(size), size) }));
+const images = ICO_SIZES.map((size) => ({ size, png: encodePNG(render(src, size), size) }));
 const ico = encodeICO(images);
 writeFileSync(join(outDir, 'icon.ico'), ico);
-console.log(`build/icon.ico  ${icoSizes.join('/')}  ${ico.length} bytes`);
+console.log(`build/icon.ico  ${ICO_SIZES.join('/')}  ${ico.length} bytes`);
 for (const { size, png } of images) console.log(`  ${size}x${size}: ${png.length} bytes`);

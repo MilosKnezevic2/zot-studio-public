@@ -57,10 +57,47 @@ function spawnZot(args, opts) {
   opts = opts || {};
   // A test that forgot configure() would otherwise start the real zot (tokens, the real zot home).
   if (!configured && process.env.ZOT_STUDIO_FAKE_ZOT) throw new Error('zot-cli is not configured: call configure() before starting zot.');
+  if (closing) throw new Error('Zot Studio is closing.');
   const fake = fakeScript();
-  if (fake) return deps.spawn(process.execPath, [fake, ...args], { ...opts, env: { ...opts.env, ELECTRON_RUN_AS_NODE: '1' } });
-  return deps.spawn(resolve(), args, opts);
+  if (fake) return track(deps.spawn(process.execPath, [fake, ...args], { ...opts, env: { ...opts.env, ELECTRON_RUN_AS_NODE: '1' } }));
+  return track(deps.spawn(resolve(), args, opts));
 }
+
+// The zot update (services/zotupdate.cjs) swaps zot.exe only while nothing started here runs, and holds new starts for
+// the moment the swap takes. Every start waits in whenFree() right before spawnZot, with no other await between.
+let active = 0;
+// Set when Studio quits: a start that waited for a swap must not run zot after everything else was stopped.
+let closing = false;
+function setClosing(v) { closing = !!v; }
+let hold = null;
+const idleListeners = new Set();
+function track(child) {
+  if (!child || typeof child.once !== 'function') return child;
+  active++;
+  let ended = false;
+  const end = () => {
+    if (ended) return;
+    ended = true; active--;
+    if (!active) for (const fn of idleListeners) { try { fn(); } catch { /* a listener never breaks a run */ } }
+  };
+  child.once('exit', end);
+  // Without a pid it never started, so no exit follows. An error of a running one (a failed kill) does not end it.
+  child.once('error', () => { if (!child.pid) end(); });
+  return child;
+}
+// Returns the function that lets starts through again, or null while something runs or another hold is on. The limit
+// ends a hold by itself, so an update that hangs can never keep a chat from starting.
+function holdStarts(maxMs = 45000) {
+  if (active > 0 || hold) return null;
+  let open = () => {};
+  const mine = { wait: new Promise((r) => { open = r; }) };
+  const timer = setTimeout(() => free(), maxMs);
+  const free = () => { clearTimeout(timer); if (hold === mine) hold = null; open(); };
+  hold = mine;
+  return free;
+}
+async function whenFree() { while (hold) await hold.wait; }
+function onIdle(fn) { idleListeners.add(fn); return () => { idleListeners.delete(fn); }; }
 
 const XYZ = /^(\d+)\.(\d+)\.(\d+)$/;
 function cmp(a, b) {
@@ -79,6 +116,7 @@ function fakeVersion() {
 // -> { found, version, raw, path, supported: true | false | null (version not readable) }
 async function version(force) {
   if (cache && !force) return cache;
+  await whenFree();
   const where = resolve();
   let r;
   try { r = fakeScript() ? { stdout: `zot ${fakeVersion()} (test)` } : await deps.exec(where, ['--version'], { timeout: 10000 }); }
@@ -96,4 +134,4 @@ async function version(force) {
   return cache;
 }
 
-module.exports = { MIN_VERSION, configure, resolve, candidates, fakeScript, spawnZot, cmp, version, _inject };
+module.exports = { MIN_VERSION, configure, resolve, candidates, fakeScript, spawnZot, cmp, version, holdStarts, whenFree, onIdle, setClosing, _inject };

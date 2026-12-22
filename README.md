@@ -74,6 +74,8 @@ A checked update installs silently:
 
 Drafts, chats and settings are saved before Studio closes. Running from source (`npm start`) never updates itself.
 
+zot itself is kept up to date too. Every hour Studio looks for a new zot release, checks the download against its published SHA-256, tries it with a short test chat on your computer (no tokens) and installs it when no chat is working. If the new zot does not start, the previous one is put back. To turn this off: Settings, About, **Keep zot up to date**.
+
 As soon as an update is downloaded, Studio makes a backup of your chats, attachments and settings (even when the daily backup is off; skipped if there is one from the last hour; the update installs only after that backup is done, or after 30 minutes if it hangs), and the first start of a new version keeps a copy of the saved project list and settings as `studio-state.before-<version>.json` in the Studio data folder (the last 3 are kept).
 
 ### Publish a new version
@@ -150,7 +152,7 @@ The result is in `tools\tests\out\a11-sites.log` (`SUMMARY x/y passed`). See [do
 
 - `electron/main.cjs`, `electron/preload.cjs`: main process, a single IPC bridge (`zs:invoke`), security limits, windows.
 - `electron/zot.cjs`: finds `zot.exe`, the zot home folder and sessions.
-- `electron/services/`: `store` (projects, chats, running zot), `awareness`, `git`, `github`, `devserver`, `sitecheck`, `seo`, `checks`, `costs`, `updates`, `zotcfg`, `backup` (backups and restore, used by `zotcfg`).
+- `electron/services/`: `store` (projects, chats, running zot), `awareness`, `git`, `github`, `devserver`, `sitecheck`, `seo`, `checks`, `costs`, `updates`, `zotupdate` (keeps zot up to date), `zotcfg`, `backup` (backups and restore, used by `zotcfg`).
 - `electron/zot-ext/studio-ext.cjs`: the zot extension Studio passes with `--ext` (overwrite guard and the `studio` tool). It is never installed globally.
 - `src/app/`: the UI (React). `src/mockup/`: the design reference whose CSS and base parts the UI reuses.
 - `docs/CONTRACT.md`: the IPC contract between the UI and the services.

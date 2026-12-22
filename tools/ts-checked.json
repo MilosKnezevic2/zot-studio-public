@@ -8,14 +8,22 @@
   "electron/owned-files.cjs",
   "electron/services/store.schema.cjs",
   "electron/services/tasks.schema.cjs",
+  "electron/services/zot-probe.cjs",
+  "electron/services/zot-release.cjs",
+  "electron/services/zot-swap.cjs",
+  "electron/services/zotupdate.cjs",
+  "electron/services/zotupdate.schema.cjs",
   "electron/state-migrate.cjs",
   "tools/tests/schema-report.mjs",
   "tools/tests/unit/api-channels.test.mjs",
   "tools/tests/unit/api-schemas.test.mjs",
+  "tools/tests/unit/brand.test.mjs",
   "tools/tests/unit/owned-files.test.mjs",
   "tools/tests/unit/schema-report.test.mjs",
   "tools/tests/unit/schemas-store.test.mjs",
   "tools/tests/unit/schemas-tasks.test.mjs",
   "tools/tests/unit/state-migrate.test.mjs",
-  "tools/tests/unit/ts-checked.test.mjs"
+  "tools/tests/unit/ts-checked.test.mjs",
+  "tools/tests/unit/zotupdate.test.mjs",
+  "tools/tests/zot-fakes.mjs"
 ]

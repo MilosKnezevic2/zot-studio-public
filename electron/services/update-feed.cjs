@@ -112,6 +112,8 @@ function readText(res, max) {
     res.stream.on('data', (d) => { n += d.length; if (n > max) { res.abort(); reject(new Error('too large')); return; } parts.push(Buffer.from(d)); });
     res.stream.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
     res.stream.on('error', reject);
+    // Electron ends an aborted answer with neither 'end' nor 'error': without this a stalled one would wait forever.
+    res.stream.on('close', () => reject(new Error('the connection was cut')));
   });
 }
 const drain = (res) => { try { res.stream.resume(); } catch { /* gone */ } };

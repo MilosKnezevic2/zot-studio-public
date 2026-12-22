@@ -207,14 +207,14 @@ export default function App() {
     const offs = [
       on('checks:progress', (p) => { if (p && p.chatKey) putAfter(p.chatKey, 'checks', { running: true, done: p.done, total: p.total, current: p.current || '', error: '' }); }),
       on('review:progress', (p) => { if (p && p.chatKey) putAfter(p.chatKey, 'review', { running: true, steps: p.steps || 0, tool: p.tool || '' }); }),
-      // A warning only: zot keeps working.
-      on('run:budget', (p) => { if (p && p.text) toast(p.text); }),
+      on('run:budget', (p) => { if (p && p.text) toast(p.text); }), // a warning only: zot keeps working
+      on('zotUpdate:done', (p) => { if (p && p.version) toast(`zot updated to ${p.version}`); loadInfo(true); loadModels(true); }),
       // zot did not know the chosen model and runs with its default instead (it can cost more).
       on('run:model', (p) => { if (p && p.text) toast(p.text, 12000); }),
       on('run:paused', (p) => { if (p && p.chatKey) dispatch({ type: 'chat/patch', key: p.chatKey, patch: (x) => (x.run ? { run: { ...x.run, paused: !!p.paused } } : {}) }); }),
     ];
     return () => offs.forEach(f => f());
-  }, [putAfter, toast]);
+  }, [putAfter, toast, loadInfo, loadModels]);
   const dismissNotice = (id) => { setNotices(n => n.filter(x => x.id !== id)); api('app:noticeDismiss', { id }); };
 
   useEffect(() => {

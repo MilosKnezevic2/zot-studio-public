@@ -24,6 +24,7 @@ Rules for every phase:
 | 0 | Clean-up, signed updates, CI | released as 1.4.0 (2026-12-11) |
 | 1 | Stabilisation release 1.5.0 | released: betas 1.5.0-beta.1 (2026-12-12) and beta.2, stable 1.5.0 (2026-12-18) |
 | 2 | Foundation for growth | 2A done 2026-12-18 (version `1.5.1-beta.1`; plan `docs/superpowers/plans/2026-12-18-phase2a-api-and-data.md`); the 2B plan is written after 2A is released |
+| - | Automatic zot updates | done 2026-12-22 on the owner's request, between 2A and 2B; not released |
 | 3 | Remote access from a phone | designed; owner decisions D3, D8 to D10 taken 2026-12-18 |
 | 4 | Product features (list below) | ideas, owner picks the order |
 
