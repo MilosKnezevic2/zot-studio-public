@@ -4,6 +4,11 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.0-beta.2 - 2026-12-23
+
+- New look for the default themes. Zot Navy (dark, was Graphite Blue) and Paper (light) take their colours from the logo: deep navy surfaces and the blue-to-cyan gradient of the Z on buttons, switches and progress bars. The real logo now shows in the sidebar, the Preview Lab, About and above the question in a new chat. The other themes are unchanged.
+- Studio looks for a new zot every 5 minutes instead of every hour. After no connection it tries again at the next check.
+
 ## 1.6.0-beta.1 - 2026-12-22
 
 - Studio now keeps zot up to date by itself. It looks for a new zot every hour, checks the download, tries it with a short test chat on this computer (no tokens), and installs it when no chat is working. If the new zot does not work, the previous one is put back. Settings, About shows the state and has a switch (on by default).

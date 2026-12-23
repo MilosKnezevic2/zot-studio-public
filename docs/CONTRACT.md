@@ -156,7 +156,7 @@ is downloaded.
 Keeps the `zot` CLI at its newest release without asking. Only in the packaged app on Windows, setting `zot.autoUpdate` (default true).
 - `zotUpdate:status` `{}` -> `{ ok, enabled, on, state: 'idle' | 'current' | 'waiting' | 'downloading' | 'error' | 'unsupported', version?, latest?,
   error?, checkedAt?, last: { version, from, at } | null }`. Event `zotUpdate:done { version, from }` after a successful swap.
-- 45 s after start, then hourly: `checksums.txt` of the newest release of `patriceckhart/zot` (names the version and the SHA-256; no API
+- 45 s after start, then every 5 min: `checksums.txt` of the newest release of `patriceckhart/zot` (names the version and the SHA-256; no API
   call). A newer version is downloaded and checked against that SHA-256. zot releases carry no signature, so this is the same trust as
   `zot update` and zot's installer: GitHub over https plus the checksum.
 - The new exe is written next to zot.exe as `zot.studio-new.exe` and tried there with an empty zot home: `--version` must match and
@@ -165,7 +165,7 @@ Keeps the `zot` CLI at its newest release without asking. Only in the packaged a
   30 s at most. Not covered: the zot extension (`--ext`) and the real AI providers.
 - The swap happens only when no zot started by Studio runs (`zot-cli.cjs`: `holdStarts`, `whenFree`, `onIdle`); starts wait meanwhile, 45 s at
   most. A zot in a terminal keeps running from the renamed old file. The old exe stays as `zot.studio-prev.exe` and goes back when
-  `--version` fails after the swap. A version that failed 3 times is skipped (`<userData>/zot-update.json`, also used to repair a swap that a crash stopped).
+  `--version` fails after the swap. A version that failed is tried again after an hour, and skipped after 3 tries (`<userData>/zot-update.json`, also used to repair a swap that a crash stopped).
 - Left alone, with a reason in `error`: a link or package manager shim, a version 0.0.0 (own build), a folder Studio may not write to.
 - Tests: `ZOT_STUDIO_ZOT_UPDATE_URL=http://127.0.0.1:<port>/` and `ZOT_STUDIO_TEST_ZOT_EXE` (inside %TEMP%\zot-studio-test), both needed;
   `ZOT_STUDIO_ZOT_UPDATE_FIRST_MS`. Fakes: `tools/tests/zot-fakes.mjs`.

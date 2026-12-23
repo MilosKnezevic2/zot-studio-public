@@ -5,6 +5,7 @@ import './ui/mockup.css';
 import './ui/lab.css';
 import './ui/v4.css';
 import './app/app.css';
+import './ui/brand.css';
 import { ErrorBoundary } from './ui/ui.jsx';
 import { applyTheme, savedThemeId } from './ui/themes.js';
 import App from './app/App.jsx';

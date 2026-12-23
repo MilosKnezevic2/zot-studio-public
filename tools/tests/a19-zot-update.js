@@ -17,6 +17,8 @@
   out.push(T.ok('setup: project added', !!(add && add.ok), JSON.stringify(add).slice(0, 160)));
   const newIn = () => T.qa('.pgroup .node-more').find(b => b.title === 'New chat in this project' && b.closest('.pgroup').textContent.includes('work-a19-zot-update'));
   await T.until(newIn, 8000); T.click(newIn());
+  // Without a model nothing is sent, and the list of models comes late on a busy computer.
+  await T.until(() => T.q('.composer') && T.q('.composer').textContent.includes('Claude Test 1'), 30000);
   await T.sleep(1200);
   T.type(T.q('.composer textarea'), 'Long one [slow]'); await T.sleep(200);
   T.key('Enter', {}, T.q('.composer textarea'));
@@ -39,7 +41,11 @@
   T.click(sw());
   out.push(T.ok('switched on, the new zot waits for the chat', !!(await T.until(() => /zot 0\.6\.0 is ready/.test(row().textContent), 20000)), row().textContent));
   out.push(T.ok('the chat is still working and nothing was installed', window.__done.length === 0 && window.__exits.length === 0, JSON.stringify([window.__done, window.__exits])));
-  const toast = await T.until(() => /zot updated to 0\.6\.0/.test(document.body.textContent), 45000);
+  // The slow chat takes 30 s, longer on a busy computer: its end and the update after it are waited for one by one.
+  await T.until(() => window.__exits.length, 70000);
+  const t0 = Date.now();
+  const toast = await T.until(() => /zot updated to 0\.6\.0/.test(document.body.textContent), 20000);
+  out.push('INFO update shown ' + (Date.now() - t0) + ' ms after the chat ended');
   out.push(T.ok('after the chat ended a toast says zot was updated', !!toast, ''));
   out.push(T.ok('it went in after the chat ended with code 0', window.__done.length === 1 && window.__exits.length === 1 && window.__exits[0].code === 0, JSON.stringify([window.__done, window.__exits.length])));
   out.push(T.ok('the line shows the newest version', !!(await T.until(() => /You have the newest zot \(0\.6\.0\), updated on/.test(row().textContent), 8000)), row().textContent));

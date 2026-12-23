@@ -45,6 +45,7 @@ const calls = {};
 async function setup(exe, { first = '3600000' } = {}) {
   await U.dispose();
   U._reset();
+  U._setFailWait(0);
   const dir = path.join(root, String(++n)), bin = path.join(dir, 'bin');
   fs.mkdirSync(bin, { recursive: true });
   const file = path.join(bin, 'zot.exe');
@@ -324,6 +325,23 @@ await test('P02 a test chat that hangs is ended by its limit or when Studio clos
   ok(await P.probe(s.file, { root: dir, signal: ac.signal }), 'an ended chat is no success');
   ok(Date.now() - t < 10000, 'took ' + (Date.now() - t));
   eq(fs.readdirSync(dir), []);
+});
+
+await test('T16 a version that failed is not downloaded again within the hour, a newer one goes in at once', async () => {
+  const s = await setup(fakeExe('0.5.0'));
+  U._setFailWait(3600000);
+  gh.publish('0.6.0', fakeExe('0.6.0', 'dead'));
+  await U.run(); const said = U._status().error;
+  await U.run(); await U.run();
+  eq([gh.site.hits.filter((h) => h.endsWith('.zip')).length, W.readState(s.state).failed, U._status().error], [1, { '0.6.0': 1 }, said]);
+  gh.publish('0.6.1', fakeExe('0.6.1')); await U.run();
+  eq(verOf(s.file), '0.6.1');
+});
+await test('T17 after no connection the next check installs the update', async () => {
+  const s = await setup(fakeExe('0.5.0'));
+  gh.publish('0.6.0', fakeExe('0.6.0')); gh.site.status = 503;
+  await U.run(); eq(verOf(s.file), '0.5.0');
+  gh.site.status = 200; await U.run(); eq(verOf(s.file), '0.6.0');
 });
 
 await U.dispose();

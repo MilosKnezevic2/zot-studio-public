@@ -1,7 +1,8 @@
 // Builds the Zot Studio app icon from the logo, with zero npm dependencies.
 //   node tools/make-icon.mjs
 // Reads build/logo.png (the owner's logo: 8-bit RGBA, square, transparent around the tile).
-// Writes build/icon.png (512x512, window icon) and build/icon.ico (PNG entries 256..16, installer and taskbar).
+// Writes build/icon.png (512x512, window icon), build/icon.ico (PNG entries 256..16, installer and taskbar)
+// and src/ui/zot-logo.png (96x96, the logo inside the app).
 import { deflateSync, inflateSync } from 'node:zlib';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -235,3 +236,8 @@ const ico = encodeICO(images);
 writeFileSync(join(outDir, 'icon.ico'), ico);
 console.log(`build/icon.ico  ${ICO_SIZES.join('/')}  ${ico.length} bytes`);
 for (const { size, png } of images) console.log(`  ${size}x${size}: ${png.length} bytes`);
+
+// The logo inside the app (sidebar, Preview Lab, About): 96 px is sharp up to 48 css px at 2x display scale.
+const ui = encodePNG(render(src, 96), 96);
+writeFileSync(join(root, 'src', 'ui', 'zot-logo.png'), ui);
+console.log(`src/ui/zot-logo.png  96x96  ${ui.length} bytes`);

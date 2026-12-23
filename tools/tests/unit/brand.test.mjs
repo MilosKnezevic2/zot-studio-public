@@ -109,5 +109,29 @@ await test('BR04 the default dark and light themes use the logo blue and pass WC
   ok(!/c6f24e|Lime/.test(themes), 'no lime theme swatch or name');
 });
 
+await test('BR05 brand.css: the logo look for the default themes is readable and the logo is shown', async () => {
+  const css = fs.readFileSync(path.join(root, 'src', 'ui', 'brand.css'), 'utf8');
+  const base = fs.readFileSync(path.join(root, 'src', 'ui', 'mockup.css'), 'utf8');
+  for (const [skin, base1] of [['graphite', ":root, [data-theme='dark']"], ['paper', "[data-theme='light']"]]) {
+    const v = { ...themeVars(base, base1), ...themeVars(css, `[data-skin='${skin}'] {`) };
+    for (const bg of ['--bg', '--side', '--panel', '--surface', '--raised']) {
+      for (const fg of ['--text', '--text-2', '--muted', '--accent-text']) {
+        ok(contrast(v[fg], v[bg]) >= 4.5, `${skin} ${fg} on ${bg}: ${contrast(v[fg], v[bg]).toFixed(2)}`);
+      }
+    }
+    const grad = (css.slice(css.indexOf(`[data-skin='${skin}'] {`)).match(/--accent-fill:\s*linear-gradient\(([^;]+)\);/) || [])[1] || '';
+    const stops = grad.match(/#[0-9a-f]{6}/gi) || [];
+    ok(stops.length >= 2, skin + ' has a gradient fill');
+    for (const s of stops) ok(contrast('#ffffff', s) >= 4.5, `${skin} white on gradient stop ${s}: ${contrast('#ffffff', s).toFixed(2)}`);
+  }
+  ok(/\.brand-mark, span\.zs-about-mark \{[^}]*url\('\.\/zot-logo\.png'\)/.test(css), 'sidebar, Lab and About marks show the logo');
+  ok(/\.newchat h1::before \{[^}]*zot-logo\.png/.test(css), 'new-chat screen shows the logo');
+  const logo = readPNG(fs.readFileSync(path.join(root, 'src', 'ui', 'zot-logo.png')));
+  ok(logo.w === 96 && logo.h === 96, 'zot-logo.png is 96x96');
+  looksLikeLogo(logo, 'ui logo');
+  ok(/import '\.\/ui\/brand\.css';/.test(fs.readFileSync(path.join(root, 'src', 'main.jsx'), 'utf8')), 'brand.css is loaded');
+  ok(/root\.dataset\.skin = t\.id/.test(fs.readFileSync(path.join(root, 'src', 'ui', 'themes.js'), 'utf8')), 'themes.js sets data-skin');
+});
+
 console.log(`SUMMARY ${pass}/${total} passed, ${total - pass} failed`);
 process.exit(failed.length ? 1 : 0);

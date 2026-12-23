@@ -1,6 +1,6 @@
 // @ts-check
 // Keeps the zot CLI up to date by itself (owner decision 2026-12-22: the person never has to do or think about it).
-// Soon after start and then every hour it reads the newest release (zot-release.cjs). A newer one is downloaded, checked
+// Soon after start and then every 5 minutes it reads the newest release (zot-release.cjs). A newer one is downloaded, checked
 // against its SHA-256, unpacked next to zot.exe and tried there: it must report its version and still know the options Studio
 // uses, and one made-up chat (zot-probe.cjs) must be readable. It is swapped in (zot-swap.cjs) at a moment when nothing Studio started with zot runs; new starts wait meanwhile.
 // When it does not work in its place, the previous zot goes back. `zot update` is not used: it cannot do the last
@@ -19,7 +19,11 @@ const sw = require('./zot-swap.cjs');
 const { probe } = require('./zot-probe.cjs');
 
 const FIRST_CHECK_MS = 45 * 1000;
-const CHECK_MS = 60 * 60 * 1000;
+// A new zot must not arrive late (owner, 2026-12-22). One check is a file of 481 bytes.
+const CHECK_MS = 5 * 60 * 1000;
+// A version that failed is tried again after an hour: three tries within minutes would give up on a good zot only because
+// the computer was busy.
+let failWaitMs = 60 * 60 * 1000;
 const TRY_TIMEOUT_MS = 15 * 1000;
 // A version that failed this often is left alone; the next version starts fresh. More than one try because a computer under
 // heavy load can miss the time limit.
@@ -45,6 +49,10 @@ let timer = null;
 let offIdle = null;
 let stopped = true;
 let swapping = false;
+/** @type {{ version: string, at: number, status: Status } | null} the last failed try */
+let lastFail = null;
+/** @type {{ key: string, version: string }} the installed version, asked again only when the file changed */
+let known = { key: '', version: '' };
 // Ends a test chat that is running when Studio closes.
 let closing = new AbortController();
 /** @type {import('./zot-swap.cjs').State['last']} the last update, for Settings (read from disk only at start and after a swap) */
@@ -99,6 +107,13 @@ async function ask(exe, args) {
 }
 /** @param {string} exe */
 async function versionOf(exe) { return (/^zot\s+v?(\d+\.\d+\.\d+(?:-[\w.]+)?)/i.exec((await ask(exe, ['--version'])).trim()) || [])[1] || ''; }
+/** @param {string} exe */
+async function installedVersion(exe) {
+  const st = await fsp.stat(exe);
+  const key = `${exe}|${st.size}|${st.mtimeMs}`;
+  if (known.key !== key || !known.version) known = { key, version: await versionOf(exe) };
+  return known.version;
+}
 /** @type {import('./zot-swap.cjs').Check} */
 const works = async (exe, version) => (await versionOf(exe)) === version;
 /** @param {string} exe @param {string} version @returns {Promise<string>} the problem, or '' */
@@ -123,6 +138,7 @@ async function shaOf(file) {
 async function countFail(version, by = 1) {
   const s = sw.readState(stateFile());
   s.failed[version] = (s.failed[version] || 0) + by;
+  lastFail = { version, at: Date.now(), status };
   await sw.writeState(stateFile(), s).catch((e) => log('state not saved', errText(e)));
 }
 async function drop() {
@@ -131,7 +147,10 @@ async function drop() {
   if (p) await sw.remove(sw.names(p.exe).fresh);
 }
 /** @param {Status} s */
-function set(s) { status = { ...s, checkedAt: new Date().toISOString() }; }
+function set(s) {
+  status = { ...s, checkedAt: new Date().toISOString() };
+  if (lastFail && s.state === 'error' && s.latest === lastFail.version) lastFail.status = status;
+}
 
 // Step 1: is there a newer one? Then download, check, unpack and try it. Leaves `pending` when it is ready to go in.
 async function prepare() {
@@ -139,7 +158,7 @@ async function prepare() {
   const why = await unsupported(exe);
   if (why) { await drop(); return set({ state: 'unsupported', error: why }); }
   if (!pending) await sw.remove(sw.names(exe).fresh); // left by a Studio that was killed
-  const from = await versionOf(exe);
+  const from = await installedVersion(exe);
   // 0.0.0 or no number: someone's own build. zot's own updater refuses those too.
   if (!from || from.startsWith('0.0.0')) { await drop(); return set({ state: 'unsupported', error: 'This zot is not a released version, so it is not replaced.' }); }
   const r = await rel.readLatest(base());
@@ -149,6 +168,7 @@ async function prepare() {
   await drop();
   const info = { version: from, latest: r.version };
   if ((sw.readState(stateFile()).failed[r.version] || 0) >= MAX_FAILS) return set({ state: 'error', error: `zot ${r.version} does not work with Studio on this computer. Studio waits for the next version.`, ...info });
+  if (lastFail && lastFail.version === r.version && Date.now() - lastFail.at < failWaitMs) return set(lastFail.status);
   set({ state: 'downloading', ...info });
   const { fresh } = sw.names(exe);
   try {
@@ -268,5 +288,5 @@ async function dispose() {
 
 module.exports = {
   register, dispose, settingChanged, run, NEEDED, MAX_FAILS,
-  _status: () => status, _pending: () => pending, _reset: () => { pending = null; status = { state: 'idle' }; },
+  _status: () => status, _pending: () => pending, _reset: () => { pending = null; lastFail = null; status = { state: 'idle' }; }, _setFailWait: (/** @type {number} */ ms) => { failWaitMs = ms; },
 };

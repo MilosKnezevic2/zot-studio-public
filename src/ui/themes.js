@@ -5,7 +5,7 @@ const accent = (a, ink, text, soft) => ({ '--accent': a, '--accent-ink': ink, '-
 import { setWindowTheme } from '../app/api.js';
 
 export const THEMES = [
-  { id: 'graphite', name: 'Graphite Blue', base: 'dark', swatch: ['#0b0c0e', '#15181b', '#2e64ff'], vars: {} },
+  { id: 'graphite', name: 'Zot Navy', base: 'dark', swatch: ['#070a16', '#0f1530', '#1f6bff'], vars: {} },
   { id: 'midnight', name: 'Midnight Blue', base: 'dark', swatch: ['#0a0d14', '#131826', '#6ea8ff'],
     vars: { ...dark('#0a0d14', '#0c1019', '#0f131d', '#131826', '#182033', '#090c13'), ...accent('#6ea8ff', '#06101f', '#8dbbff', 'rgba(110,168,255,.13)') } },
   { id: 'ember', name: 'Ember', base: 'dark', swatch: ['#100d0b', '#1c1613', '#ff8a4c'],
@@ -16,7 +16,7 @@ export const THEMES = [
     vars: { ...dark('#081012', '#0a1315', '#0d181b', '#101c1f', '#152428', '#070e10'), ...accent('#3de0c8', '#04201c', '#5fe9d4', 'rgba(61,224,200,.12)') } },
   { id: 'mono', name: 'Mono', base: 'dark', swatch: ['#0c0c0c', '#171717', '#f2f2f2'],
     vars: { ...dark('#0c0c0c', '#0f0f0f', '#131313', '#171717', '#1d1d1d', '#0a0a0a'), ...accent('#f2f2f2', '#111111', '#ffffff', 'rgba(255,255,255,.1)') } },
-  { id: 'paper', name: 'Paper', base: 'light', swatch: ['#f7f7f5', '#ffffff', '#1f54fc'], vars: {} },
+  { id: 'paper', name: 'Paper', base: 'light', swatch: ['#f5f7fc', '#ffffff', '#1f6bff'], vars: {} },
   { id: 'sky', name: 'Sky', base: 'light', swatch: ['#f4f7fb', '#ffffff', '#2563eb'],
     vars: { ...dark('#f4f7fb', '#eaf0f7', '#f9fbfd', '#ffffff', '#ffffff', '#eef3f9'), ...accent('#2563eb', '#ffffff', '#1d4ed8', 'rgba(37,99,235,.1)') } },
   { id: 'sand', name: 'Sand', base: 'light', swatch: ['#f6f2ea', '#fffdf8', '#e2622b'],
@@ -32,6 +32,7 @@ export function applyTheme(id) {
   const t = getTheme(id);
   const root = document.documentElement;
   root.dataset.theme = t.base;
+  root.dataset.skin = t.id; // brand.css: the logo look for the default themes
   for (const k of ALL_KEYS) root.style.removeProperty(k);
   for (const [k, v] of Object.entries(t.vars)) root.style.setProperty(k, v);
   try { localStorage.setItem('zs.themeId', t.id); } catch { /* storage blocked */ }

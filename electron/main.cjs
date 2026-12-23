@@ -673,7 +673,7 @@ async function shutdownServices() {
 /* ------------------------------------------------------ app-level handlers */
 function overlayFor(t) {
   if (t && t.color) return { color: t.color, symbolColor: t.symbol || '#a3a8ae', height: 48 };
-  return t && t.base === 'light' ? { color: '#f7f7f5', symbolColor: '#4d535a', height: 48 } : { color: '#0b0c0e', symbolColor: '#a3a8ae', height: 48 };
+  return t && t.base === 'light' ? { color: '#f5f7fc', symbolColor: '#4d535a', height: 48 } : { color: '#070a16', symbolColor: '#a3a8ae', height: 48 };
 }
 // A zot older than the tested one may print events Studio does not know: one warning, set or cleared on each check.
 async function checkZot(force) {
@@ -977,7 +977,7 @@ function openLab(params) {
   const safe = {};
   for (const [k, v] of Object.entries(params && typeof params === 'object' ? params : {})) if (/^[a-zA-Z]{1,14}$/.test(k) && (typeof v === 'string' || typeof v === 'number')) safe[k] = String(v).slice(0, 400);
   const lw = new BrowserWindow({
-    width: 1500, height: 960, minWidth: 720, minHeight: 480, title: 'Preview Lab', backgroundColor: '#0b0c0e', autoHideMenuBar: true, show: false, icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    width: 1500, height: 960, minWidth: 720, minHeight: 480, title: 'Preview Lab', backgroundColor: '#070a16', autoHideMenuBar: true, show: false, icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true, spellcheck: false },
   });
   lw.setMenuBarVisibility(false);
@@ -1027,7 +1027,7 @@ async function runSteps(w, file, tag) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 560,
-    backgroundColor: '#0b0c0e', title: MOCKUP ? 'Zot Studio (mockup)' : 'Zot Studio',
+    backgroundColor: '#070a16', title: MOCKUP ? 'Zot Studio (mockup)' : 'Zot Studio',
     titleBarStyle: 'hidden', titleBarOverlay: process.platform === 'darwin' ? undefined : overlayFor(null),
     trafficLightPosition: { x: 14, y: 13 }, icon: path.join(__dirname, '..', 'build', 'icon.png'), show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false, webviewTag: true },

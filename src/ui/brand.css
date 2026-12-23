@@ -1,0 +1,108 @@
+/* Zot Studio brand look, taken from the logo: deep navy surfaces and the Z's blue-to-cyan gradient.
+   Neutrals and gradients apply only to the default themes (data-skin graphite and paper, set by themes.js);
+   the other themes keep their own colours and get a flat accent through --accent-fill.
+   Loaded after mockup.css, v4.css and app.css, so equal selectors here win.
+   Contrast (WCAG AA) is checked in tools/tests/unit/brand.test.mjs. */
+:root {
+  --accent-fill: var(--accent);
+  --accent-line: var(--accent);
+}
+
+[data-skin='graphite'] {
+  --bg: #070a16;
+  --side: #090d1d;
+  --panel: #0b1022;
+  --surface: #0f1530;
+  --raised: #141b3a;
+  --sunken: #060914;
+  --hover: rgba(120, 150, 255, 0.06);
+  --sel: rgba(120, 150, 255, 0.11);
+  --line: rgba(140, 165, 255, 0.09);
+  --line-2: rgba(140, 165, 255, 0.16);
+  --text: #e8ecf8;
+  --text-2: #a2abc6;
+  --muted: #7a84a8;
+  --accent-fill: linear-gradient(135deg, #3d4bff 0%, #1f6bff 55%, #0874d6 100%);
+  --accent-line: linear-gradient(180deg, #3d4bff, #0aa5ff);
+  --accent-glow: 0 8px 20px -10px rgba(31, 107, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --backdrop: radial-gradient(1000px 560px at 100% -10%, rgba(31, 107, 255, 0.18), transparent 70%),
+    radial-gradient(820px 480px at -6% 108%, rgba(8, 160, 230, 0.10), transparent 70%);
+  --side-backdrop: linear-gradient(180deg, rgba(31, 84, 252, 0.10) 0%, transparent 34%);
+}
+
+[data-skin='paper'] {
+  --bg: #f5f7fc;
+  --side: #edf1f9;
+  --panel: #f9fbfe;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --sunken: #eef2f9;
+  --hover: rgba(20, 40, 110, 0.05);
+  --sel: rgba(20, 40, 110, 0.085);
+  --line: rgba(20, 40, 110, 0.09);
+  --line-2: rgba(20, 40, 110, 0.15);
+  --text: #111830;
+  --text-2: #4d5672;
+  --muted: #5c6582;
+  --accent-fill: linear-gradient(135deg, #3d4bff 0%, #1f6bff 55%, #0874d6 100%);
+  --accent-line: linear-gradient(180deg, #3d4bff, #0a8fe8);
+  --accent-glow: 0 8px 18px -10px rgba(31, 90, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --backdrop: radial-gradient(900px 520px at 100% -8%, rgba(31, 107, 255, 0.08), transparent 70%),
+    radial-gradient(760px 460px at -6% 108%, rgba(8, 160, 230, 0.05), transparent 70%);
+  --side-backdrop: linear-gradient(180deg, rgba(31, 84, 252, 0.07) 0%, transparent 34%);
+}
+
+/* the real logo instead of a letter (the letter stays in the markup, hidden, so nothing else moves) */
+.brand-mark, span.zs-about-mark {
+  background: url('./zot-logo.png') center / contain no-repeat;
+  color: transparent;
+  font-size: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.brand-mark { width: 26px; height: 26px; }
+.brand-t { font-weight: 650; letter-spacing: -0.015em; }
+
+/* filled accent surfaces: a gradient in the default themes, the flat accent elsewhere */
+.cta, .btn.primary, .gbtn.primary, .send, .send.pause.on, .on > .toggle, .eff button.on, .cnt, .sb-badge,
+.devrow.on .cbox, .pb-prog i, .pvx-loadbar i, .dot-unread, .caret-blink {
+  background: var(--accent-fill);
+}
+.btn.primary:hover:not(:disabled), .gbtn.primary:hover:not(:disabled) { background: var(--accent-fill); }
+.cta, .btn.primary, .gbtn.primary, .send:not(:disabled) { box-shadow: var(--accent-glow, none); }
+.send.stop { background: var(--text); box-shadow: none; }
+.node.on::before { background: var(--accent-line); }
+
+/* the logo's glow behind the work area and at the top of the sidebar */
+.main { background: var(--backdrop, none), var(--bg); }
+.side { background: var(--side-backdrop, none), var(--side); }
+.composer:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent), 0 0 0 4px var(--accent-soft),
+    0 14px 34px -16px rgba(31, 107, 255, 0.45);
+}
+
+/* the new-chat screen: the logo above the question, with a soft bloom of its own blue */
+.newchat { position: relative; isolation: isolate; }
+.newchat::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -150px;
+  width: 560px;
+  height: 340px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(31, 107, 255, 0.22), rgba(8, 160, 230, 0.08) 55%, transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+[data-skin='paper'] .newchat::before { background: radial-gradient(closest-side, rgba(31, 107, 255, 0.13), rgba(8, 160, 230, 0.05) 55%, transparent); }
+html:not([data-skin='graphite']):not([data-skin='paper']) .newchat::before { display: none; }
+.newchat h1::before {
+  content: '';
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  background: url('./zot-logo.png') center / contain no-repeat;
+  filter: drop-shadow(0 10px 24px rgba(31, 107, 255, 0.45));
+}
