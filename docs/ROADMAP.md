@@ -1,6 +1,6 @@
 # Zot Studio roadmap
 
-Written 2026-12-11, last updated 2026-12-11. The plan for where Zot Studio goes next and in which order.
+Written 2026-12-11, last updated 2026-12-23. The plan for where Zot Studio goes next and in which order.
 How work is done: [ENGINEERING.md](ENGINEERING.md). The detailed plan of each phase is kept with the internal
 working notes (`docs/superpowers/`).
 
@@ -23,8 +23,10 @@ Rules for every phase:
 |---|---|---|
 | 0 | Clean-up, signed updates, CI | released as 1.4.0 (2026-12-11) |
 | 1 | Stabilisation release 1.5.0 | released: betas 1.5.0-beta.1 (2026-12-12) and beta.2, stable 1.5.0 (2026-12-18) |
-| 2 | Foundation for growth | 2A done 2026-12-18 (version `1.5.1-beta.1`; plan `docs/superpowers/plans/2026-12-18-phase2a-api-and-data.md`); the 2B plan is written after 2A is released |
-| - | Automatic zot updates | done 2026-12-22 on the owner's request, between 2A and 2B; not released |
+| 2A | Foundation: API registry, first schemas, types, data versions | done; on the beta channel since 1.5.1-beta.1 (2026-12-18) |
+| - | Automatic zot updates, new logo and look, split view | done 2026-12-22 and 2026-12-23 on the owner's request; in 1.6.0-beta.1 to beta.3, published as betas |
+| Now | 1.6.0 stable (2A and the three features above) | after a trial on the beta channel, see "Now: 1.6.0" |
+| 2B | Reports, faster start (1.7.0), then schemas and splits (1.7.1) | planned 2026-12-23, waits for the owner's yes |
 | 3 | Remote access from a phone | designed; owner decisions D3, D8 to D10 taken 2026-12-18 |
 | 4 | Product features (list below) | ideas, owner picks the order |
 
@@ -65,7 +67,21 @@ Measured in the final round (2026-12-12, version 1.5.0-beta.1):
   failed once alone ("file is locked" under load) and passed 59/59 on the next run.
 - a12 now expects the "You stay on this beta" text on a beta version and its absence on a stable one.
 
+## Now: 1.6.0
+
+1.6.0 carries everything since 1.5.0: Phase 2A, automatic zot updates, the new look and split view. There is no separate
+1.5.1. No new feature goes in before it is stable; only fixes.
+
+1. The last 1.6.0 beta runs on the owner's computer and on two or three others for about a week of normal work. Automatic
+   zot updates need this most: they replace `zot.exe` on every computer without asking, and have run on one so far.
+2. Watch: a zot update while chats work, split view with real chats, a Studio update while a chat works.
+3. The format check uses recordings of zot 0.5.0, while Studio already installs newer ones: record the newest once
+   (`tools/tests/zot-record.mjs`, real zot, about $0.015).
+4. All app tests (a11 to a20) three times, then 1.6.0 with the owner's yes.
+
 ## Phase 2: foundation for growth
+
+2A is done. Plan for 2B: `docs/superpowers/plans/2026-12-23-phase2b-speed-and-structure.md`.
 
 Design: `docs/superpowers/specs/2026-12-11-phase2-foundation-design.md`.
 
@@ -76,7 +92,8 @@ Design: `docs/superpowers/specs/2026-12-11-phase2-foundation-design.md`.
 - Production code leaves `src/mockup`; large files are split in a planned order; code moves into feature folders
   when it is touched.
 - State migrations as tested functions.
-- Speed budgets, measured per release: first JS chunk under 350 KB, a 2,000-message chat opens in under a second.
+- Speed budgets, measured per release: at most 550 KB of JS before the first screen (947 KB on 2026-12-23), a
+  2,000-message chat opens in under a second.
 - "Make a report" for support; short decision notes.
 
 ## Phase 3: remote access from a phone
@@ -115,6 +132,8 @@ Not planned yet. Ordered by how much they help a person per unit of work; the ow
 
 ## Alongside every phase
 
+- A feature asked for in between gets its own line in the status table, and is released before the next phase starts.
+- A newer Electron (38 is installed, 45 is the newest) as its own small release between 2B and Phase 3.
 - Three to five real users, watched while they work, before features are added.
 - No crash data or usage data leaves the computer on its own.
 

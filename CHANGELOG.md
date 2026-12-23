@@ -4,6 +4,17 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-23
+
+The first stable version with everything from 1.5.1-beta.1 and 1.6.0-beta.1 to beta.3. What changed since 1.5.0:
+
+- Split view: up to three chats side by side in the main window, for a wide screen. Open one with the split button in the header, with "Open in split view" in the menu of a chat or a project, or with Ctrl+click on a chat. The pane you click or type in has the focus; Changes, Preview, Git, Tasks and the status bar follow it. When the window is too narrow, the panes that do not fit become tabs. Closing a pane never stops zot. Studio always starts with one pane.
+- Studio keeps zot up to date by itself. It looks for a new zot every 5 minutes, checks the download, tries it with a short test chat on this computer (no tokens), and installs it when no chat is working. If the new zot does not work, the previous one is put back. Settings, About shows the state and has a switch (on by default).
+- New look: a new app icon from the blue Zot Studio logo, and the default themes Zot Navy (dark, was Graphite Lime) and Paper (light) take their colours from it: deep navy surfaces and the blue-to-cyan gradient of the Z on buttons, switches and progress bars. The logo shows in the sidebar, the Preview Lab, About and above the question in a new chat. The other themes are unchanged; a saved theme choice stays as it is.
+- Requests between the window and the app are checked more strictly. A request that does not fit the expected shape is refused with "That request is not valid.", and a chat message over 10 million characters is refused with "That message is too long to send."
+- Files dropped from a browser or a mail program now attach like pasted files, and only as many are read as still fit in the message.
+- Fixed: the side panel and the sidebar could not be made as wide as the window allows, because Studio did not measure the window after it started.
+
 ## 1.6.0-beta.3 - 2026-12-23
 
 - Split view: up to three chats side by side in the main window, for a wide screen. Open one with the split button in the header, with "Open in split view" in the menu of a chat or a project, or with Ctrl+click on a chat. The pane you click or type in has the focus; Changes, Preview, Git, Tasks and the status bar follow it. When the window is too narrow, the panes that do not fit become tabs. Closing a pane never stops zot. Studio always starts with one pane.
