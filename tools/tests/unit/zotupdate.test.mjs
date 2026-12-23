@@ -279,7 +279,62 @@ await test('T11 offline, no zot, a dev build and a package manager\'s shim are l
 await test('T12 a state file with other paths is not followed', async () => {
   const s = await setup(fakeExe('0.5.0'));
   fs.writeFileSync(s.state, JSON.stringify({ swap: { exe: 'C:\\x\\a.exe', prev: 'C:\\Windows\\notepad.exe', from: '1', to: '2' }, failed: { a: 'x', b: 2 } }));
-  eq(W.readState(s.state), { swap: null, failed: { b: 2 }, last: null });
+  eq(W.readState(s.state), { swap: null, failed: { b: 2 }, last: null, checked: '' });
+  const other = 'C:\\x\\notepad.exe';
+  fs.writeFileSync(s.state, JSON.stringify({ swap: { exe: other, prev: W.names(other).prev, from: '1', to: '2' } }));
+  eq(W.readState(s.state).swap, null, 'only a file named zot.exe');
+  const zot = 'C:\\x\\ZOT.EXE', w = { exe: zot, prev: W.names(zot).prev, from: '1', to: '2' };
+  fs.writeFileSync(s.state, JSON.stringify({ swap: w }));
+  eq(W.readState(s.state).swap, w, 'any case');
+});
+await test('T18 a zot with another file name is left alone; a new zot is asked without the person\'s environment', async () => {
+  let s = await setup(fakeExe('0.5.0'));
+  const renamed = path.join(s.bin, 'zot-0.5.exe'); fs.renameSync(s.file, renamed);
+  process.env.ZOT_STUDIO_TEST_ZOT_EXE = renamed;
+  gh.publish('0.6.0', fakeExe('0.6.0')); await U.run();
+  eq([U._status().state, gh.site.hits.length, fs.readdirSync(s.bin)], ['unsupported', 0, ['zot-0.5.exe']], 'other name');
+  process.env.ZS_TEST_SECRET = 'not for zot';
+  try {
+    s = await setup(fakeExe('0.5.0', 'noenv'));
+    gh.publish('0.6.0', fakeExe('0.6.0', 'noenv')); await U.run();
+    eq([verOf(s.file), U._status().state], ['0.6.0', 'current'], JSON.stringify(U._status()));
+  } finally { delete process.env.ZS_TEST_SECRET; }
+});
+await test('T19 the timer checks once a day, also when Studio stays open overnight; offline does not count', async () => {
+  const s = await setup(fakeExe('0.5.0'));
+  const zips = () => gh.site.hits.filter((h) => h.endsWith('.zip')).length;
+  try {
+    U._setToday('2026-12-23');
+    gh.publish('0.6.0', fakeExe('0.6.0')); await U._tick();
+    eq([verOf(s.file), W.readState(s.state).checked], ['0.6.0', '2026-12-23'], 'first check of the day');
+    gh.publish('0.6.1', fakeExe('0.6.1'));
+    const hits = gh.site.hits.length;
+    await U._tick(); await U._tick();
+    eq([gh.site.hits.length, verOf(s.file)], [hits, '0.6.0'], 'same day: not asked again');
+    await U.dispose(); s.start(); await U._tick();
+    eq(gh.site.hits.length, hits, 'a restart on the same day does not ask either');
+    U._setToday('2026-12-24'); await U._tick();
+    eq([verOf(s.file), zips()], ['0.6.1', 2], 'the next day, Studio still open');
+    U._setToday('2026-12-25'); gh.site.status = 503; await U._tick();
+    eq([U._status().state, W.readState(s.state).checked], ['error', '2026-12-24'], 'offline does not count');
+    gh.site.status = 200; gh.publish('0.6.2', fakeExe('0.6.2')); await U._tick();
+    eq([verOf(s.file), W.readState(s.state).checked], ['0.6.2', '2026-12-25'], 'the next tick tries again');
+  } finally { U._setToday(null); }
+});
+await test('S02 a check that misses its time limit once does not undo a good zot', async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'slow-')), exe = path.join(dir, 'zot.exe'), stateFile = path.join(dir, 'zot-update.json');
+  fs.writeFileSync(exe, 'old'); fs.writeFileSync(W.names(exe).fresh, 'new');
+  let n = 0;
+  const r = await W.swap({ exe, from: '1', to: '2', stateFile, check: async () => ++n > 1 });
+  eq([r, n, fs.readFileSync(exe, 'utf8')], [{ ok: true }, 2, 'new'], 'swap');
+  n = 0;
+  fs.writeFileSync(W.names(exe).fresh, 'newer');
+  const bad = await W.swap({ exe, from: '2', to: '3', stateFile, check: async () => (++n, false) });
+  eq([bad.ok, n, fs.readFileSync(exe, 'utf8')], [false, 2, 'new'], 'two misses put the old one back');
+  await W.writeState(stateFile, { swap: { exe, prev: W.names(exe).prev, from: '1', to: '2' }, failed: {}, last: null });
+  fs.writeFileSync(W.names(exe).prev, 'old'); n = 0;
+  const res = await W.recover(stateFile, async () => (++n > 1 ? '2' : ''));
+  eq([res, n, fs.readFileSync(exe, 'utf8')], ['kept', 2, 'new'], 'recover');
 });
 await test('T13 closing Studio drops a waiting file and swaps nothing afterwards', async () => {
   const s = await setup(fakeExe('0.5.0'));

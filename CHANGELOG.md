@@ -4,6 +4,12 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.1 - 2026-12-23
+
+- Studio looks for a new zot once a day instead of every 5 minutes. When Studio stays open overnight it looks again on the new day; a check without a connection is tried again after 30 minutes.
+- A new zot is now asked for its version without your environment (keys, tokens), as in its test chat.
+- Studio only replaces a file named zot.exe, and a zot that answers late once on a busy computer is asked again before the previous one is put back.
+
 ## 1.6.0 - 2026-12-23
 
 The first stable version with everything from 1.5.1-beta.1 and 1.6.0-beta.1 to beta.3. What changed since 1.5.0:

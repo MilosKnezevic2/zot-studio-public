@@ -23,6 +23,7 @@ class FakeZot {
     string mode = p[1];
     if (mode == "dead") return 3;
     if (mode == "deadhere" && Path.GetFileName(me).ToLower() == "zot.exe") return 3;
+    if (mode == "noenv" && Environment.GetEnvironmentVariable("ZS_TEST_SECRET") != null) return 3;
     string arg = a.Length > 0 ? a[0] : "";
     if (arg == "--version") Console.WriteLine("zot " + p[0] + " (test, 2026-12-22T00:00:00Z)");
     else if (arg == "--help") {

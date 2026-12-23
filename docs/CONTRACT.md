@@ -156,7 +156,8 @@ is downloaded.
 Keeps the `zot` CLI at its newest release without asking. Only in the packaged app on Windows, setting `zot.autoUpdate` (default true).
 - `zotUpdate:status` `{}` -> `{ ok, enabled, on, state: 'idle' | 'current' | 'waiting' | 'downloading' | 'error' | 'unsupported', version?, latest?,
   error?, checkedAt?, last: { version, from, at } | null }`. Event `zotUpdate:done { version, from }` after a successful swap.
-- 45 s after start, then every 5 min: `checksums.txt` of the newest release of `patriceckhart/zot` (names the version and the SHA-256; no API
+- 45 s after start, then once per local day (a timer every 30 min looks whether a new day began; the day of the last check that
+  reached the release is `checked` in `zot-update.json`, so a restart that day does not ask again; offline does not count): `checksums.txt` of the newest release of `patriceckhart/zot` (names the version and the SHA-256; no API
   call). A newer version is downloaded and checked against that SHA-256. zot releases carry no signature, so this is the same trust as
   `zot update` and zot's installer: GitHub over https plus the checksum.
 - The new exe is written next to zot.exe as `zot.studio-new.exe` and tried there with an empty zot home: `--version` must match and

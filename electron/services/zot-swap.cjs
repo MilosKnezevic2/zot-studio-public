@@ -11,7 +11,8 @@ const fsp = fs.promises;
 
 /**
  * @typedef {{ exe: string, prev: string, from: string, to: string }} Swap
- * @typedef {{ swap: Swap | null, failed: Record<string, number>, last: { version: string, from: string, at: string } | null }} State
+ * @typedef {{ swap: Swap | null, failed: Record<string, number>, last: { version: string, from: string, at: string } | null, checked?: string }} State
+ * checked: the local day (YYYY-MM-DD) of the last check that reached the release
  * @typedef {(exe: string, version: string) => Promise<boolean>} Check does this exe start and report this version
  */
 
@@ -27,13 +28,14 @@ function readState(file) {
   try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet, or damaged: start clean */ }
   const s = j && typeof j === 'object' ? j : {};
   const w = s.swap, abs = (/** @type {unknown} */ p) => typeof p === 'string' && path.isAbsolute(p);
-  // The swap entry names files that get renamed: only the pair this module writes is accepted.
-  const good = w && typeof w === 'object' && abs(w.exe) && w.prev === names(w.exe).prev && typeof w.from === 'string' && typeof w.to === 'string';
+  // The swap entry names files that get renamed: only the pair this module writes is accepted, for a file named zot.exe.
+  const good = w && typeof w === 'object' && abs(w.exe) && path.basename(w.exe).toLowerCase() === 'zot.exe' && w.prev === names(w.exe).prev && typeof w.from === 'string' && typeof w.to === 'string';
   /** @type {Record<string, number>} */
   const failed = {};
   if (s.failed && typeof s.failed === 'object') for (const [k, n] of Object.entries(s.failed).slice(-20)) if (typeof n === 'number') failed[k] = n;
   const l = s.last;
-  return { swap: good ? w : null, failed, last: l && typeof l.version === 'string' ? { version: l.version, from: String(l.from || ''), at: String(l.at || '') } : null };
+  const checked = typeof s.checked === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.checked) ? s.checked : '';
+  return { swap: good ? w : null, failed, last: l && typeof l.version === 'string' ? { version: l.version, from: String(l.from || ''), at: String(l.at || '') } : null, checked };
 }
 /** @param {string} file @param {State} state */
 async function writeState(file, state) {
@@ -93,7 +95,8 @@ async function swap({ exe, from, to, stateFile, check }) {
     await rename(exe, prev);
     moved = true;
     await rename(fresh, exe);
-    if (!(await check(exe, to))) throw new Error(`zot ${to} did not start`);
+    // A busy computer can miss the time limit once: a second try before the new zot counts as broken.
+    if (!(await check(exe, to)) && !(await check(exe, to))) throw new Error(`zot ${to} did not start`);
     state.failed = {};
     state.last = { version: to, from, at: new Date().toISOString() };
     // The new zot is in place and works: a state file that cannot be written now only means one more check at the next start.
@@ -124,7 +127,7 @@ async function recover(stateFile, versionOf) {
   const state = readState(stateFile), w = state.swap;
   if (!w) return 'none';
   let res = /** @type {'kept' | 'rolledBack'} */ ('kept');
-  const now = await versionOf(w.exe);
+  const now = (await versionOf(w.exe)) || (await versionOf(w.exe)); // a second try, as in swap()
   if (now === w.to) state.last = { version: w.to, from: w.from, at: new Date().toISOString() };
   else if (!now && (await there(w.prev))) { await rollback(w); res = 'rolledBack'; }
   await writeState(stateFile, { ...state, swap: null });

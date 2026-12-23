@@ -1,6 +1,6 @@
 // @ts-check
 // Keeps the zot CLI up to date by itself (owner decision 2026-12-22: the person never has to do or think about it).
-// Soon after start and then every 5 minutes it reads the newest release (zot-release.cjs). A newer one is downloaded, checked
+// Soon after start and then once a day (also when Studio stays open overnight) it reads the newest release (zot-release.cjs). A newer one is downloaded, checked
 // against its SHA-256, unpacked next to zot.exe and tried there: it must report its version and still know the options Studio
 // uses, and one made-up chat (zot-probe.cjs) must be readable. It is swapped in (zot-swap.cjs) at a moment when nothing Studio started with zot runs; new starts wait meanwhile.
 // When it does not work in its place, the previous zot goes back. `zot update` is not used: it cannot do the last
@@ -16,11 +16,12 @@ const { execText } = require('../zot.cjs');
 const { cmpVersion } = require('./update-feed.cjs');
 const rel = require('./zot-release.cjs');
 const sw = require('./zot-swap.cjs');
-const { probe } = require('./zot-probe.cjs');
+const { probe, KEEP_ENV } = require('./zot-probe.cjs');
 
 const FIRST_CHECK_MS = 45 * 1000;
-// A new zot must not arrive late (owner, 2026-12-22). One check is a file of 481 bytes.
-const CHECK_MS = 5 * 60 * 1000;
+// Owner, 2026-12-23: one check a day is enough, also when Studio stays open overnight. The timer only looks whether a new
+// day began; a check that did not reach the release (offline) does not count, so the next tick tries again.
+const CHECK_MS = 30 * 60 * 1000;
 // A version that failed is tried again after an hour: three tries within minutes would give up on a good zot only because
 // the computer was busy.
 let failWaitMs = 60 * 60 * 1000;
@@ -73,6 +74,16 @@ const enabled = () => !!(ctx && process.platform === 'win32' && (ctx.testing ? t
 const base = () => { const t = testSetup(); return t ? { base: t.base } : {}; };
 const wanted = () => { try { return ctx.settings.get('zot.autoUpdate', true) !== false; } catch { return true; } };
 const stateFile = () => path.join(ctx.paths.userData, 'zot-update.json');
+/** @type {(() => string) | null} tests only */
+let fakeToday = null;
+const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+const today = () => { if (fakeToday) return fakeToday(); const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const checkedToday = () => sw.readState(stateFile()).checked === today();
+async function markChecked() {
+  const s = sw.readState(stateFile());
+  s.checked = today();
+  await sw.writeState(stateFile(), s).catch((e) => log('state not saved', errText(e)));
+}
 
 // The zot.exe chats use. 'zot' alone means Windows finds it on PATH.
 async function locate() {
@@ -90,6 +101,7 @@ async function locate() {
 /** @param {string} exe @returns {Promise<string>} the reason, or '' */
 async function unsupported(exe) {
   if (!exe) return 'zot was not found on this computer.';
+  if (path.basename(exe).toLowerCase() !== 'zot.exe') return 'Studio only updates a file named zot.exe.';
   try {
     if (!(await fsp.lstat(exe)).isFile() || !/\.exe$/i.test(exe)) return 'This zot was installed by another program, which also updates it.';
   } catch { return 'zot was not found on this computer.'; }
@@ -97,12 +109,16 @@ async function unsupported(exe) {
   return shim ? 'This zot was installed by another program, which also updates it.' : '';
 }
 
-// A new zot is only asked for its version and help, with an empty zot home, so it touches none of the person's data.
+// A new zot is only asked for its version and help, with an empty zot home, so it touches none of the person's data. It
+// has not passed the test chat yet: like there, it gets none of the person's environment (keys, tokens, proxies).
 /** @param {string} exe @param {string[]} args */
 async function ask(exe, args) {
   const home = path.join(os.tmpdir(), ctx.testing ? 'zot-studio-test' : 'zot-studio-update', 'zot-try-home');
   await fsp.mkdir(home, { recursive: true }).catch(() => {});
-  const r = await execText(exe, args, { timeout: TRY_TIMEOUT_MS, env: { ...process.env, ZOT_HOME: home, NO_COLOR: '1' } });
+  /** @type {Record<string, string>} */
+  const env = { ZOT_HOME: home, USERPROFILE: home, HOME: home, APPDATA: home, LOCALAPPDATA: home, NO_COLOR: '1' };
+  for (const k of KEEP_ENV) if (process.env[k]) env[k] = String(process.env[k]);
+  const r = await execText(exe, args, { timeout: TRY_TIMEOUT_MS, env });
   return r.err ? '' : r.stdout;
 }
 /** @param {string} exe */
@@ -163,6 +179,7 @@ async function prepare() {
   if (!from || from.startsWith('0.0.0')) { await drop(); return set({ state: 'unsupported', error: 'This zot is not a released version, so it is not replaced.' }); }
   const r = await rel.readLatest(base());
   if (!r.ok) { if (!pending) set({ state: 'error', error: r.error, version: from }); return; }
+  await markChecked();
   if (cmpVersion(r.version, from) !== 1) { await drop(); return set({ state: 'current', version: from }); }
   if (pending && pending.version === r.version && pending.exe === exe) return;
   await drop();
@@ -202,7 +219,8 @@ async function install() {
   const p = pending;
   if (!p) return;
   if (stopped || !wanted() || (await locate()) !== p.exe) return drop();
-  const free = zcli.holdStarts();
+  // Long enough for one check of the old zot and two of the new one (TRY_TIMEOUT_MS each) and the renames.
+  const free = zcli.holdStarts(4 * TRY_TIMEOUT_MS + 15000);
   if (!free) return;
   swapping = true;
   try {
@@ -237,14 +255,14 @@ async function repair() {
 }
 
 // One pass at a time; a second call waits for the running one.
-/** @param {{ check?: boolean }} [o] check: false only installs what is ready */
+/** @param {{ check?: boolean, daily?: boolean }} [o] check: false only installs what is ready; daily: the timer, which checks once a day */
 function run(o = {}) {
   if (working) return working;
   const job = (async () => {
     try {
       await repair();
       if (!wanted()) { await drop(); return set({ state: 'idle' }); }
-      if (o.check !== false) await prepare();
+      if (o.check !== false && !(o.daily && checkedToday())) await prepare();
       await install();
     } catch (e) { log('failed', errText(e)); set({ state: 'error', error: `zot could not be updated: ${errText(e)}` }); }
   })().finally(() => { working = null; });
@@ -255,7 +273,7 @@ function run(o = {}) {
 function schedule(ms) {
   if (timer) clearTimeout(timer);
   if (stopped) return;
-  timer = setTimeout(() => { run().finally(() => schedule(CHECK_MS)); }, ms);
+  timer = setTimeout(() => { run({ daily: true }).finally(() => schedule(CHECK_MS)); }, ms);
   timer.unref();
 }
 // The switch in Settings (zotcfg.cjs studioSet): on checks at once, off deletes what was waiting.
@@ -289,4 +307,5 @@ async function dispose() {
 module.exports = {
   register, dispose, settingChanged, run, NEEDED, MAX_FAILS,
   _status: () => status, _pending: () => pending, _reset: () => { pending = null; lastFail = null; status = { state: 'idle' }; }, _setFailWait: (/** @type {number} */ ms) => { failWaitMs = ms; },
+  _tick: () => run({ daily: true }), _setToday: (/** @type {string | null} */ d) => { fakeToday = d ? () => d : null; },
 };

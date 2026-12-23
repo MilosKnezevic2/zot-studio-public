@@ -112,4 +112,4 @@ async function probe(exe, { root = path.join(os.tmpdir(), 'zot-studio-update'), 
   }
 }
 
-module.exports = { probe };
+module.exports = { probe, KEEP_ENV };
