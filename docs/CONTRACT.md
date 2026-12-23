@@ -244,6 +244,8 @@ inputs are checked by `electron/services/tasks.schema.cjs` (see "Channel inputs 
   `modelSwap { asked, used }` on `run:exit` and on run end. Task lists keep it as `task.warning` / `plan.warning` (shown in the panel,
   not a failure; cleared when the task runs again).
 
+### awareness (electron/services/awareness.cjs, awareness-view.cjs)
+- `awareness:view` `{ source?: "main"|"lab", projectCwd?, chatKey?, preview?, problems?, console?, changes?, panes? }` -> `{ ok: true }` what a window shows (sent debounced by `reportView` in PreviewUI.jsx). Schema: `awareness.schema.cjs` (report mode). `panes` (main window, split view): at most 3 `{ projectCwd, chatKey: string|null, title, focused, visible }`, `[]` with one pane; with 2 or 3 panes zot gets one line per pane for every run (`- Main window, pane 2 of 3 (focused): chat "..." in <folder> (<path>)`, `(not on screen)` when folded or covered), and the preview, diff, layout and console lines say `Main window, focused pane`.
 ### app (electron/main.cjs)
 - `app:info` -> `{ ok, version, zotVersion, zotFound, zotPath, zotMin, zotSupported, platform, home, user, userData, zotHome, packaged, testing, caps }`. `caps` = `{ preview, lab, localFiles, settings, gitWrite, terminal }` (all `true` in the desktop window; a host
   that cannot do one of them says `false` or leaves it out, and the UI hides that part. No screen reads it in 2A).

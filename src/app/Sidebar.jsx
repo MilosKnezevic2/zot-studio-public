@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight, Plus, Search, SquarePen, FolderPlus, Archive, ArchiveRestore, Trash2, MoreHorizontal, LoaderCircle, Images, Settings, Sun, Moon,
   PanelLeft, FolderOpen, Pencil, CornerDownRight, Layers, CalendarDays, Inbox, Pin, PinOff, TriangleAlert, Github, RefreshCw,
+  Columns2,
 } from 'lucide-react';
 import { I, Pop, MenuItem, Kbd, Modal } from '../ui/ui.jsx';
 import { api } from './api.js';
@@ -35,7 +36,7 @@ function ChatNode({ c, depth, kids, chatKey, onChat, open, setOpen, onMenu, show
   return (
     <>
       <div className={`node ${c.key === chatKey ? 'on' : ''} ${c.unread ? 'unread' : ''}`} style={{ '--d': Math.min(depth, 6) }} title={c.title}
-        onClick={() => onChat(c.key)} onContextMenu={e => { e.preventDefault(); onMenu(e, c); }}>
+        onClick={(e) => onChat(c.key, e)} onContextMenu={e => { e.preventDefault(); onMenu(e, c); }}>
         <span className="node-tw" onClick={e => { if (list.length) { e.stopPropagation(); setOpen(o => ({ ...o, [c.key]: !isOpen })); } }}>
           {list.length ? <I i={ChevronRight} s={12} className={`tw ${isOpen ? 'rot' : ''}`} /> : depth > 0 ? <span className="tw-line" /> : null}
         </span>
@@ -61,7 +62,7 @@ function RenameInput({ initial, onDone }) {
     onBlur={() => finish(v)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') finish(v); if (e.key === 'Escape') finish(null); }} />;
 }
 
-export default function Sidebar({ projects, chats, loading, projectId, setProjectId, chatKey, onChat, onNew, onNewSub, onNewProject, onPalette, onCollapse, running, onRunning, theme, onTheme, onMedia, mediaCount, mediaScope, onSettings, toast, refresh, onSetupRepo }) {
+export default function Sidebar({ projects, chats, loading, projectId, setProjectId, chatKey, onChat, onSplitChat, onSplitProject, onNew, onNewSub, onNewProject, onPalette, onCollapse, running, onRunning, theme, onTheme, onMedia, mediaCount, mediaScope, onSettings, toast, refresh, onSetupRepo }) {
   const [mode, setMode] = useState(() => { try { return localStorage.getItem('zs.sideMode') === 'date' ? 'date' : 'project'; } catch { return 'project'; } });
   const [open, setOpen] = useState({});
   const [projOpen, setProjOpen] = useState({});
@@ -250,6 +251,7 @@ export default function Sidebar({ projects, chats, loading, projectId, setProjec
       {menu && menu.kind === 'chat' && (
         <Pop anchor={menu.el} onClose={() => setMenu(null)} width={260}>
           <MenuItem icon={CornerDownRight} label="New sub-chat" sub="Starts with everything this chat knows" onClick={() => { setMenu(null); onNewSub(menu.item); }} />
+          <MenuItem icon={Columns2} label="Open in split view" onClick={() => { const it = menu.item; setMenu(null); onSplitChat(it.key); }} />
           <MenuItem icon={Pencil} label="Rename" onClick={() => { setRenaming(menu.item.key); setMenu(null); }} />
           <MenuItem icon={menu.item.pinned ? PinOff : Pin} label={menu.item.pinned ? 'Unpin' : 'Pin to top'} onClick={async () => { const it = menu.item; setMenu(null); const r = await api('chats:setMeta', { key: it.key, patch: { pinned: !it.pinned } }); if (!r.ok) toast(r.error || 'Could not pin this chat'); refresh(); }} />
           <MenuItem icon={FolderOpen} label="Show the session file" onClick={() => { api('shell:showItem', { path: menu.item.path }); setMenu(null); }} />
@@ -262,6 +264,7 @@ export default function Sidebar({ projects, chats, loading, projectId, setProjec
           <div className="pop-info"><div className="pop-info-l">Project</div><b>{menu.item.name}</b><span className="mono small muted" style={{ overflowWrap: 'anywhere' }}>{menu.item.path}</span></div>
           <div className="pop-sep" />
           <MenuItem icon={SquarePen} label="New chat" onClick={() => { const p = menu.item; setMenu(null); onNew(p.id); }} />
+          <MenuItem icon={Columns2} label="Open in split view" sub="A new chat of this project next to this one" onClick={() => { const p = menu.item; setMenu(null); onSplitProject(p.id); }} />
           <MenuItem icon={Pencil} label="Rename project" onClick={() => { setRenamingProj(menu.item.id); setMenu(null); }} />
           <MenuItem icon={FolderOpen} label="Open the folder" onClick={() => { api('shell:openPath', { path: menu.item.path }); setMenu(null); }} />
           <MenuItem icon={Github} label="GitHub connection…" onClick={() => { const p = menu.item; setMenu(null); onSetupRepo(p); }} />

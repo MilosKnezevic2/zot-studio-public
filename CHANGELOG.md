@@ -4,6 +4,11 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.0-beta.3 - 2026-12-23
+
+- Split view: up to three chats side by side in the main window, for a wide screen. Open one with the split button in the header, with "Open in split view" in the menu of a chat or a project, or with Ctrl+click on a chat. The pane you click or type in has the focus; Changes, Preview, Git, Tasks and the status bar follow it. When the window is too narrow, the panes that do not fit become tabs. Closing a pane never stops zot. Studio always starts with one pane.
+- Fixed: the side panel and the sidebar could not be made as wide as the window allows, because Studio did not measure the window after it started.
+
 ## 1.6.0-beta.2 - 2026-12-23
 
 - New look for the default themes. Zot Navy (dark, was Graphite Blue) and Paper (light) take their colours from the logo: deep navy surfaces and the blue-to-cyan gradient of the Z on buttons, switches and progress bars. The real logo now shows in the sidebar, the Preview Lab, About and above the question in a new chat. The other themes are unchanged.

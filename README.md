@@ -4,7 +4,7 @@ A Windows desktop app for the [zot](https://zot.sh) coding agent. Zot Studio is 
 
 ## Features
 
-- **Projects and chats**: sidebar by project or by date, sub-chats (branching a conversation), archive, full-text search across chats (Ctrl K).
+- **Projects and chats**: sidebar by project or by date, sub-chats (branching a conversation), archive, full-text search across chats (Ctrl K). Split view shows up to three chats side by side on a wide screen.
 - **New project**: an existing folder, a new folder or a clone from GitHub. Choose right away: no GitHub, connect to an existing repo, or create a new one (private or public).
 - **Git and GitHub**: status bar with the branch and one-click actions, all branches with their last change, a changes panel with diffs, commit, push, pull, pull requests and Squash & merge.
 - **Dev server**: start and stop, pick a port, see which ports are taken and by whom, the address and a QR code for your phone.
@@ -126,6 +126,7 @@ Sign-ins and API keys are never copied. On a new computer: install Studio and zo
 | Ctrl N | New chat |
 | Ctrl K | Search and commands |
 | Ctrl B | Show or hide the sidebar |
+| Ctrl click a chat | Open it in split view, next to the current chat |
 | Enter | Send |
 | Shift Enter | New line |
 | Esc twice | Stop zot |

@@ -13,6 +13,7 @@ const groups = [
   { map: store.projects, mode: 'enforce' },
   { map: require('../services/tasks.schema.cjs'), mode: 'enforce' },
   { map: require('../services/zotupdate.schema.cjs'), mode: 'enforce' },
+  { map: require('../services/awareness.schema.cjs'), mode: 'report' },
 ];
 /** @type {SchemaMap} */
 const schemas = Object.assign({}, ...groups.map((g) => g.map));

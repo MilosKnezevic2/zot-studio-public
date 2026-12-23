@@ -122,14 +122,18 @@ export function Probe({ id }) {
   return null;
 }
 
+// The element can mount after the first render (App shows a loading screen first): it is picked up on every render, and
+// observed from the render where it exists. Before, it was looked for once and a late element was never measured.
 export function useSize(ref) {
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [el, setEl] = useState(null);
+  useLayoutEffect(() => { if (ref.current !== el) setEl(ref.current); });
   useLayoutEffect(() => {
-    if (!ref.current) return undefined;
+    if (!el) return undefined;
     const ro = new ResizeObserver(([e]) => { if (e) setSize(s => (s.w === e.contentRect.width && s.h === e.contentRect.height ? s : { w: e.contentRect.width, h: e.contentRect.height })); });
-    ro.observe(ref.current);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [el]);
   return size;
 }
 

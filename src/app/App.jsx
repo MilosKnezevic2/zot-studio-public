@@ -1,11 +1,10 @@
 // Zot Studio: the real application shell. Design comes from the approved mockup; every action here is real.
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  FileDiff, Monitor, GitBranch, PanelLeft, Search, SquarePen, CircleCheck, Images, MonitorSmartphone, LoaderCircle, Square, Inbox, FolderPlus,
-  Terminal, Settings as SettingsIcon, KeyRound, TriangleAlert, Download, FolderOpen, RefreshCw, Moon, MessageSquare, Play, AppWindow, Pause, ListTodo,
+  FileDiff, Monitor, GitBranch, PanelLeft, CircleCheck, MonitorSmartphone, LoaderCircle, Inbox, FolderPlus,
+  KeyRound, TriangleAlert, FolderOpen, RefreshCw, Pause, ListTodo, Columns2,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Kbd, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe } from '../ui/ui.jsx';
+import { I, Pop, MenuItem, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe } from '../ui/ui.jsx';
 import { applyTheme, savedThemeId, getTheme } from '../ui/themes.js';
 import { loadMyDevices } from '../ui/devices.js';
 import { reducer as baseReducer, initialState, makeChat, uid } from '../store.js';
@@ -19,6 +18,15 @@ import SettingsModal from './Settings.jsx';
 import { useGit, StatusBar, ChangesPanel, GitPanel, BranchPicker } from './GitUI.jsx';
 import { useTasks, TasksPanel, TaskStrip, openCount } from './Tasks.jsx';
 import { useDev, DevPill, useSiteScan, PreviewPanel, ResponsiveBoard, DeviceManager, reportView, problemsOf } from './PreviewUI.jsx';
+import Palette from './Palette.jsx';
+import RunningList from './RunningList.jsx';
+import Setup from './Setup.jsx';
+import { useRestoreFocus } from './restoreFocus.js';
+import SplitView from './split/SplitView.jsx';
+import { usePanes, describePane, paneAlive, FULL_TEXT } from './split/usePanes.js';
+import { usePaneReports } from './split/usePaneReports.js';
+import { chatGone, visibleIds } from './split/layout.js';
+import { otherPaneBody } from './split/paneBody.jsx';
 
 function reducer(state, action) {
   if (action.type === 'chat/rekey') {
@@ -32,34 +40,6 @@ function reducer(state, action) {
   return baseReducer(state, action);
 }
 const originOf = (url) => { try { return new URL(url).origin; } catch { return ''; } };
-// When a dialog or menu closes, the keyboard focus goes back to what had it before (the button that opened it), so a
-// keyboard or screen reader user is not dropped at the top of the page.
-// The dialog's own autofocus runs before this effect, so the opener is remembered when it is pressed: the last control
-// outside an overlay that got the focus or a click. (focusin alone is not enough: a window without the operating
-// system's focus gets no focus events.)
-let lastOpener = null;
-const inOverlay = (el) => !!(el && el.closest && el.closest('.scrim, .pop, [role=dialog], .modal'));
-const remember = (e) => { const t = e.target && e.target.closest ? e.target.closest('button, a[href], input, textarea, [tabindex]') : null; if (t && !inOverlay(t)) lastOpener = t; };
-if (typeof window !== 'undefined') { window.addEventListener('focusin', remember, true); window.addEventListener('pointerdown', remember, true); window.addEventListener('click', remember, true); window.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || ((e.ctrlKey || e.metaKey) && /^[kn,]$/i.test(e.key))) remember({ target: document.activeElement }); }, true); }
-function opener() {
-  const a = document.activeElement;
-  if (a && a !== document.body && !inOverlay(a)) return a;
-  return lastOpener && lastOpener.isConnected ? lastOpener : null;
-}
-function useRestoreFocus(open) {
-  const before = useRef(null);
-  useEffect(() => {
-    if (open) { before.current = opener(); return undefined; }
-    const el = before.current;
-    before.current = null;
-    if (el && el.isConnected && typeof el.focus === 'function') {
-      // After the closing render: only when nothing else took the focus meanwhile.
-      const t = setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.isConnected) { try { el.focus({ preventScroll: true }); } catch { /* gone */ } } }, 0);
-      return () => clearTimeout(t);
-    }
-    return undefined;
-  }, [open]);
-}
 const issuesText = (issues) => issues.map(i => `${i.path} -> ${i.label} ${i.msg} (at ${(i.widths || []).join(', ')} px) [${i.sel}]`).join('\n');
 
 export default function App() {
@@ -73,8 +53,7 @@ export default function App() {
   const [models, setModels] = useState(null);
   const [settings, setSettings] = useState({});
   const [, setProjectIdRaw] = useState(null);
-  const [chatKey, setChatKey] = useState(null);
-  const [draft, setDraft] = useState({ projectId: null, parent: null });
+  const panes = usePanes(), { chatKey, setChatKey, draft, setDraft, layout, focusedId, setChatIn } = panes; // the focused pane (split view)
   const [draftModel, setDraftModel] = useState(() => store.get('zs.model', null));
   const [panel, setPanel] = useState(null);
   const [panelFile, setPanelFile] = useState(null);
@@ -118,6 +97,9 @@ export default function App() {
     const life = typeof ms === 'number' && ms >= 1000 && ms <= 30000 ? ms : 4200;
     toastTimers.current.set(id, setTimeout(() => { toastTimers.current.delete(id); setToasts(list => list.filter(t => t.id !== id)); }, life));
   }, []);
+  // With more than one pane open, a message about one chat starts with that chat's name.
+  const multiRef = useRef(false), titleOf = useRef((k) => k);
+  const chatToast = useCallback((key, text, ms) => toast(multiRef.current && key ? `${String(titleOf.current(key)).slice(0, 40)}: ${text}` : text, ms), [toast]);
   // Something Studio noticed for the person (awareness:alert). The same text is shown at most once a minute.
   const alertSeen = useRef(new Map());
   useEffect(() => on('awareness:alert', (p) => {
@@ -207,14 +189,14 @@ export default function App() {
     const offs = [
       on('checks:progress', (p) => { if (p && p.chatKey) putAfter(p.chatKey, 'checks', { running: true, done: p.done, total: p.total, current: p.current || '', error: '' }); }),
       on('review:progress', (p) => { if (p && p.chatKey) putAfter(p.chatKey, 'review', { running: true, steps: p.steps || 0, tool: p.tool || '' }); }),
-      on('run:budget', (p) => { if (p && p.text) toast(p.text); }), // a warning only: zot keeps working
+      on('run:budget', (p) => { if (p && p.text) chatToast(p.chatKey, p.text); }), // a warning only: zot keeps working
       on('zotUpdate:done', (p) => { if (p && p.version) toast(`zot updated to ${p.version}`); loadInfo(true); loadModels(true); }),
       // zot did not know the chosen model and runs with its default instead (it can cost more).
-      on('run:model', (p) => { if (p && p.text) toast(p.text, 12000); }),
+      on('run:model', (p) => { if (p && p.text) chatToast(p.chatKey, p.text, 12000); }),
       on('run:paused', (p) => { if (p && p.chatKey) dispatch({ type: 'chat/patch', key: p.chatKey, patch: (x) => (x.run ? { run: { ...x.run, paused: !!p.paused } } : {}) }); }),
     ];
     return () => offs.forEach(f => f());
-  }, [putAfter, toast, loadInfo, loadModels]);
+  }, [putAfter, toast, chatToast, loadInfo, loadModels]);
   const dismissNotice = (id) => { setNotices(n => n.filter(x => x.id !== id)); api('app:noticeDismiss', { id }); };
 
   useEffect(() => {
@@ -364,13 +346,14 @@ export default function App() {
   // The open chat or its project can disappear (deleted, archived, removed in the terminal): never leave a dead view.
   useEffect(() => {
     if (loading) return;
+    if (panes.prune(paneAlive({ chats: state.chats, chatList, projects }))) return; // split view: a pane whose chat or project is gone closes
     if (chatKey && !chat) { setChatKey(null); return; }
-    if (chat && chat.sessionPath && !chat.run && !chat.loading && chatList.length && !listItem && chat.loaded && !chat.fresh) { setChatKey(null); setDraft({ projectId: chat.projectId ?? null, parent: null }); }
+    if (chatGone(chat, !!listItem, chatList.length)) { setChatKey(null); setDraft({ projectId: chat.projectId ?? null, parent: null }); }
     if (!chatKey && draft.projectId && !projects.some(p => p.id === draft.projectId && !p.archived)) setDraft({ projectId: null, parent: null });
     if (panel === 'preview' && !hasWeb) setPanel(null);
     if (panel && !project) setPanel(null);
     if (view === 'board' && !hasWeb) setView('chat');
-  }, [loading, chatKey, chat, listItem, chatList.length, draft.projectId, projects, panel, hasWeb, project, view]);
+  }, [loading, chatKey, chat, listItem, chatList, draft.projectId, projects, panel, hasWeb, project, view, panes, state.chats]);
 
   /* ------------------------------------------------------------- chats */
   const openChat = useCallback(async (key) => {
@@ -419,6 +402,7 @@ export default function App() {
     // Only a space near the end counts: text with few spaces (code, a link) is cut at 72 characters as before.
     const head = flat.slice(0, 72), sp = head.search(/\s\S*$/);
     const title = flat.length <= 72 ? flat || 'New chat' : (sp >= 52 ? head.slice(0, sp) : head).replace(/[\s.,;:]+$/, '') + '…';
+    const fromPane = focusedId(); // the sub-chat below is made after slow calls: it goes to this pane, not the one focused then
     (async () => {
       let key = 'new:' + uid(), sessionPath = null;
       if (draft.parent) {
@@ -431,11 +415,11 @@ export default function App() {
       } else {
         dispatch({ type: 'chat/upsert', chat: makeChat({ key, cwd: proj ? proj.path : (info && info.home) || '', projectId: draft.projectId, title, ...sel, loaded: true, fresh: true, cid: uid() }) });
       }
-      setChatKey(key);
+      setChatIn(fromPane, key);
       setTimeout(() => send(key, text, attachments), 0);
     })();
     return true;
-  }, [sel, draft, projects, info, send, toast]);
+  }, [sel, draft, projects, info, send, toast, focusedId, setChatIn]);
 
   // A task list (or its plan) started a run: the window shows that chat at once and follows its output, as if the
   // person had sent the message. In "One chat" mode an open chat just gets its run.
@@ -466,7 +450,7 @@ export default function App() {
     if (p.sessionPath && p.chatKey !== p.sessionPath && String(p.chatKey).startsWith('new:')) {
       key = p.sessionPath;
       dispatch({ type: 'chat/rekey', from: p.chatKey, to: key });
-      setChatKey(k => (k === p.chatKey ? key : k));
+      panes.rekey(p.chatKey, key);
       api('media:rekey', { from: p.chatKey, to: key, projectId: before ? before.projectId ?? null : null });
       if (before && before.title) api('chats:setMeta', { key, patch: { title: before.title } });
       if (before) store.set('zs.chatModel.' + key, { provider: before.provider, model: before.model, reasoning: before.reasoning });
@@ -474,7 +458,7 @@ export default function App() {
     // The chat counts as new until the list from disk includes it; otherwise it would look deleted for a moment.
     refreshChats().then(() => dispatch({ type: 'chat/patch', key, patch: { fresh: false } }));
     if (p.zotMissing) loadInfo(true);
-    const active = chatKeyRef.current === p.chatKey || chatKeyRef.current === key;
+    const active = onScreenRef.current.has(p.chatKey) || onScreenRef.current.has(key);
     if (!active && p.sessionPath && !p.stopped) api('chats:setMeta', { key: p.sessionPath, patch: { unread: true } });
     if (before && before.projectId && before.projectId === pidRef.current && scanRef.current && scanRef.current.rescan) setTimeout(() => scanRef.current.rescan(), 1200);
     // After a finished task: the project's own checks and the AI tester, when the project (or Studio) asks for them.
@@ -512,25 +496,26 @@ export default function App() {
     const r = await api('review:run', { chatKey: key, projectId, cwd, devUrl: devUrlRef.current, provider, model });
     putAfter(key, 'review', { running: false, result: r || { ok: false, error: 'The tester did not answer.' } });
   }, [putAfter]);
-  const pause = useCallback(async () => {
-    const c = chatKeyRef.current && stateRef.current.chats[chatKeyRef.current];
+  const pause = useCallback(async (key) => { // the focused chat, or the chat of the pane it was pressed in
+    const k = typeof key === 'string' ? key : chatKeyRef.current, c = k && stateRef.current.chats[k];
     if (!c || !c.run) return;
     const want = !c.run.paused;
     const r = await api('run:pause', { runId: c.run.runId, chatKey: c.key, pause: want });
-    if (r && r.ok) { dispatch({ type: 'chat/patch', key: c.key, patch: (x) => (x.run ? { run: { ...x.run, paused: !!r.paused } } : {}) }); toast(r.paused ? 'Paused. zot goes on exactly from here when you press Resume.' : 'Resumed'); }
-    else toast((r && r.error) || 'Could not pause zot');
-  }, [toast]);
+    if (r && r.ok) { dispatch({ type: 'chat/patch', key: c.key, patch: (x) => (x.run ? { run: { ...x.run, paused: !!r.paused } } : {}) }); chatToast(c.key, r.paused ? 'Paused. zot goes on exactly from here when you press Resume.' : 'Resumed'); }
+    else chatToast(c.key, (r && r.error) || 'Could not pause zot');
+  }, [chatToast]);
   const chatKeyRef = useRef(chatKey); chatKeyRef.current = chatKey;
+  const onScreenRef = useRef(new Set()); // chats on screen in a pane: a run that ends there is not marked unread
   const pidRef = useRef(pid); pidRef.current = pid;
   const scanRef = useRef(scan); scanRef.current = scan;
 
-  const stop = useCallback(async () => {
-    const c = chatKeyRef.current && stateRef.current.chats[chatKeyRef.current];
+  const stop = useCallback(async (key) => {
+    const k = typeof key === 'string' ? key : chatKeyRef.current, c = k && stateRef.current.chats[k];
     if (!c || !c.run) return;
     dispatch({ type: 'chat/patch', key: c.key, patch: { stopped: true, queue: [] } });
     const r = await api('run:stop', { runId: c.run.runId, chatKey: c.key });
-    toast(r.ok ? 'Stopped' : 'Could not stop zot');
-  }, [toast]);
+    chatToast(c.key, r.ok ? 'Stopped' : 'Could not stop zot');
+  }, [chatToast]);
 
   const pickModel = (m) => {
     const eff = effortsFor(m.provider, m);
@@ -614,6 +599,13 @@ export default function App() {
   })();
   const relFile = (f) => { if (!project || !f) return f; const a = String(f).replace(/\\/g, '/'), b = project.path.replace(/\\/g, '/'); return a.toLowerCase().startsWith(b.toLowerCase() + '/') ? a.slice(b.length + 1) : a; };
 
+  // Split view: which panes fit next to an open side panel, what each shows, and what awareness tells zot about them.
+  const panelW = panel && project ? Math.min(panel === 'preview' ? previewW : otherW, Math.max(340, (contentSize.w || 1200) - 300)) : 0;
+  const shown = view === 'chat' ? visibleIds(layout, (contentSize.w || 1200) - panelW) : [];
+  onScreenRef.current = new Set(layout.panes.length > 1 ? layout.panes.filter(p => shown.includes(p.id)).map(p => p.chatKey) : [chatKey]);
+  const paneInfo = (p) => describePane(p, { chats: state.chats, chatList, projects, running: runningKeys });
+  multiRef.current = layout.panes.length > 1; titleOf.current = (k) => paneInfo({ chatKey: k, draft: { projectId: null, parent: null } }).title;
+  const { splitChat, splitProject } = usePaneReports({ layout, shown, onScreen: onScreenRef.current, chatList, paneInfo, panes, toast, openChat, setView });
   const composer = (draftMode) => (
     <>
     {project && <TaskStrip list={tasks} toast={toast} onOpen={() => { setView('chat'); setPanel('tasks'); }} />}
@@ -636,7 +628,7 @@ export default function App() {
           <ErrorBoundary name="The sidebar">
             <Probe id="sidebar" />
             <Sidebar projects={projects} chats={sideChats} loading={loading} projectId={pid} setProjectId={(id) => { setProjectId(id); if (chat && (chat.projectId ?? null) !== id && !inMedia) newChat(id); else if (!chat) setDraft(d => ({ ...d, projectId: id, parent: null })); }}
-              chatKey={chatKey} onChat={openChat} onNew={newChat} onNewSub={newSub} onNewProject={() => setNewProject(true)} onPalette={() => setPalette(true)} onCollapse={() => setSidebar(false)}
+              chatKey={chatKey} onChat={(k, e) => (e && (e.ctrlKey || e.metaKey) ? splitChat(k) : openChat(k))} onSplitChat={splitChat} onSplitProject={splitProject} onNew={newChat} onNewSub={newSub} onNewProject={() => setNewProject(true)} onPalette={() => setPalette(true)} onCollapse={() => setSidebar(false)}
               running={runningKeys} onRunning={openPop('running')} theme={getTheme(themeId).base} onTheme={() => setThemeId(id => (getTheme(id).base === 'dark' ? 'paper' : 'graphite'))}
               onMedia={() => { setMediaPid(pid || null); setView(v => (v === 'media' ? 'chat' : 'media')); }} mediaCount={mediaCount} mediaScope={project ? project.name : 'No project'}
               onSettings={() => setSettingsOpen(true)} toast={toast} refresh={refreshAll} onSetupRepo={(p) => setNewProject({ attach: p })} />
@@ -655,6 +647,7 @@ export default function App() {
             {running && (chat.run.paused
               ? <span className="live-chip paused"><I i={Pause} s={12} /> Paused</span>
               : <span className="live-chip"><I i={LoaderCircle} s={12} className="spin" /> Working · <Since from={chat.run.startedAt} /></span>)}
+            {view === 'chat' && <button className="ibtn sm" data-testid="split-button" disabled={panes.full} onClick={() => splitProject(pid)} title={panes.full ? FULL_TEXT : 'Open a second chat side by side'} aria-label="Open a second chat side by side"><I i={Columns2} s={15} /></button>}
             {project && (
               <div className="tabs3">
                 <button className={panel === 'changes' && view === 'chat' ? 'on' : ''} onClick={() => { setView('chat'); setPanel(p => (p === 'changes' ? null : 'changes')); }} title="Changed files"><I i={FileDiff} s={14} /> Changes{changes > 0 && <span className="cnt">{changes > 99 ? '99+' : changes}</span>}</button>
@@ -706,7 +699,9 @@ export default function App() {
             </ErrorBoundary>
           ) : (
             <>
-              <div className="center">
+              <SplitView layout={layout} visible={shown} info={paneInfo} onFocus={panes.focus} onClose={panes.close}>
+                {(pane, focused) => (!focused ? otherPaneBody({ pane, d: paneInfo(pane), models: models || [], after, disabled: !!(info && !info.zotFound), send, stop, pause, askZot,
+                  unqueue: (key, i) => dispatch({ type: 'chat/patch', key, patch: (x) => ({ queue: x.queue.filter((_, j) => j !== i) }) }) }) : (
                 <ErrorBoundary name="This chat" resetKey={chatKey || 'draft'}>
                   <Probe id="chat" />
                   {chat ? (
@@ -735,7 +730,8 @@ export default function App() {
                     </div></div>
                   )}
                 </ErrorBoundary>
-              </div>
+                ))}
+              </SplitView>
               {panel && project && (() => {
                 const maxW = Math.max(340, (contentSize.w || 1200) - 300);
                 const isPrev = panel === 'preview';
@@ -812,153 +808,5 @@ export default function App() {
       {newProject && <ErrorBoundary name="New project" onClose={() => setNewProject(null)}><Probe id="newproject" /><NewProjectModal home={info.home} project={newProject.attach || null} toast={toast} onClose={() => setNewProject(null)} onCreated={async (p) => { await refreshAll(); if (git && git.refresh) git.refresh(); if (!newProject.attach) { setProjectIdRaw(p.id); setDraft({ projectId: p.id, parent: null }); setChatKey(null); setView('chat'); } }} /></ErrorBoundary>}
       {toasts.length > 0 && <div className="toasts" role="status" aria-live="polite">{toasts.map(t => <div key={t.id} className="toast"><I i={CircleCheck} s={15} className="ok" /> {t.text}</div>)}</div>}
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ setup */
-function Setup({ info, onRecheck, onPicked, onClose }) {
-  const [busy, setBusy] = useState('');
-  const [err, setErr] = useState('');
-  const act = async (name, fn) => { if (busy) return; setBusy(name); setErr(''); const r = await fn(); setBusy(''); if (r && !r.ok && !r.cancelled) setErr(r.error || 'That did not work.'); return r; };
-  return (
-    <div className="onb">
-      <div className="onb-card">
-        <h1>{info.zotFound ? 'zot is ready' : 'One thing to set up: zot'}</h1>
-        <p>Zot Studio is the window. <b>zot</b> is the coding agent that does the work behind it. {info.zotFound ? `Studio found zot ${info.zotVersion} at ${info.zotPath}.` : 'It is a small free program that Studio could not find on this computer.'}</p>
-        {!info.zotFound && (
-          <div className="onb-steps">
-            <button className="opt" disabled={!!busy} onClick={() => act('install', () => api('app:installZot', {}))}><I i={Download} s={16} /><span className="opt-main"><b>Install zot for me</b><span>Opens a terminal that runs the official installer from zot.sh. When it says it is done, press Check again.</span></span></button>
-            <button className="opt" disabled={!!busy} onClick={async () => { const r = await act('pick', () => api('app:pickZot', {})); if (r && r.ok) onPicked(); }}><I i={FolderOpen} s={16} /><span className="opt-main"><b>I already have zot</b><span>Show Studio where zot.exe is.</span></span></button>
-          </div>
-        )}
-        {err && <div className="inline-err"><I i={TriangleAlert} s={13} /> {err}</div>}
-        <div className="row-gap">
-          <button className="btn primary" disabled={!!busy} onClick={() => act('check', async () => { await onRecheck(); return { ok: true }; })}>{busy === 'check' ? <I i={LoaderCircle} s={14} className="spin" /> : <I i={RefreshCw} s={14} />} Check again</button>
-          <button className="btn ghost" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------- running things */
-function RunningList({ runs, chats, onOpen, toast }) {
-  const [procs, setProcs] = useState(null);
-  const [servers, setServers] = useState([]);
-  const load = useCallback(async () => { const [p, d] = await Promise.all([api('procs:list', {}), api('dev:list', {})]); setProcs(p.ok ? p.procs || [] : []); setServers(d.ok ? (d.servers || []).filter(s => s.running) : []); }, []);
-  useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [load]);
-  const titleOf = (r) => (chats.find(c => c.key === (r.sessionPath || r.chatKey)) || {}).title || r.prompt || 'Chat';
-  const others = (procs || []).filter(p => p.kind !== 'studio');
-  return (
-    <>
-      <div className="pop-h">Running now</div>
-      {runs.length === 0 && servers.length === 0 && <div className="pal-empty" style={{ padding: 16 }}>Nothing is running.</div>}
-      {runs.map(r => (
-        <div key={r.runId} className="runrow">
-          <I i={LoaderCircle} s={14} className="spin accent-t" />
-          <div className="runrow-main"><b>{titleOf(r)}</b><span className="muted small">zot is working · <Since from={r.started} /></span></div>
-          <button className="btn sm" onClick={() => onOpen(r.sessionPath || r.chatKey)}>Open</button>
-          <button className="ibtn sm danger" title="Stop" onClick={async () => { const x = await api('run:stop', { runId: r.runId }); toast(x.ok ? 'Stopped' : 'Could not stop it'); }}><I i={Square} s={11} fill="currentColor" /></button>
-        </div>
-      ))}
-      {servers.map(s => (
-        <div key={s.id} className="runrow">
-          <span className="devdot on" />
-          <div className="runrow-main"><b>{s.label ? `Dev server: ${s.label}` : 'Dev server'}</b><span className="muted small mono" title={s.cwd || ''}>{s.url || `port ${s.port}`}{s.label ? '' : s.cwd ? ` · ${s.cwd}` : ''}</span></div>
-          <button className="ibtn sm danger" title={s.label ? `Stop the dev server of ${s.label}` : 'Stop the dev server'} onClick={async () => { await api('dev:stop', { id: s.id }); load(); toast('Dev server stopped'); }}><I i={Square} s={11} fill="currentColor" /></button>
-        </div>
-      ))}
-      {others.length > 0 && <><div className="pop-sep" /><div className="pop-h">Other zot windows on this computer</div></>}
-      {others.slice(0, 8).map(p => (
-        <div key={p.pid} className="runrow">
-          <I i={Terminal} s={14} className="muted" />
-          <div className="runrow-main"><b>{p.kind === 'tui' ? 'zot in a terminal' : `zot (${p.kind})`}</b><span className="muted small">process {p.pid}</span></div>
-          <button className="ibtn sm danger" title="End this process" onClick={async () => { const x = await api('procs:kill', { pid: p.pid }); toast(x.ok ? 'Process ended' : x.error || 'Could not end it'); load(); }}><I i={Square} s={11} fill="currentColor" /></button>
-        </div>
-      ))}
-    </>
-  );
-}
-
-/* ---------------------------------------------------------------- palette */
-function Palette({ chats, projects, onClose, run, hasWeb, hasProject }) {
-  const [q, setQ] = useState('');
-  const [hi, setHi] = useState(0);
-  const [hits, setHits] = useState([]);
-  const [searching, setSearching] = useState(false);
-  useEffect(() => {
-    const s = q.trim();
-    if (s.length < 3) { setHits([]); setSearching(false); return undefined; }
-    let on2 = true;
-    setSearching(true);
-    const t = setTimeout(async () => { const r = await api('chats:search', { query: s }); if (on2) { setHits(r.ok ? r.hits || [] : []); setSearching(false); } }, 350);
-    return () => { on2 = false; clearTimeout(t); };
-  }, [q]);
-  const items = useMemo(() => {
-    const n = q.trim().toLowerCase();
-    const acts = [
-      { g: 'Actions', i: SquarePen, l: 'New chat', h: 'Ctrl N', a: 'new' },
-      { g: 'Actions', i: FolderPlus, l: 'New project', a: 'newproject' },
-      ...(hasProject ? [{ g: 'Actions', i: FileDiff, l: 'Show changes', a: 'changes' }, { g: 'Actions', i: GitBranch, l: 'Git and GitHub', a: 'git' }] : []),
-      ...(hasWeb ? [{ g: 'Actions', i: Monitor, l: 'Open preview', a: 'preview' }, { g: 'Actions', i: MonitorSmartphone, l: 'All device sizes', a: 'board' }, { g: 'Actions', i: AppWindow, l: 'Open Preview Lab window', a: 'lab' }] : []),
-      { g: 'Actions', i: MonitorSmartphone, l: 'Choose my devices', a: 'devices' },
-      { g: 'Actions', i: Images, l: 'Media of this project', a: 'media' },
-      { g: 'Actions', i: Terminal, l: 'Open a terminal here', a: 'terminal' },
-      { g: 'Actions', i: KeyRound, l: 'Sign in to Claude, ChatGPT or another provider', a: 'login' },
-      { g: 'Actions', i: Moon, l: 'Change theme', a: 'theme' },
-      { g: 'Actions', i: SettingsIcon, l: 'Settings: skills, MCP, tools, safety', a: 'settings' },
-    ].filter(x => !n || x.l.toLowerCase().includes(n));
-    const projs = projects.filter(p => !p.archived && (!n || p.name.toLowerCase().includes(n))).slice(0, 8).map(p => ({ g: 'Projects', i: Play, l: `New chat in ${p.name}`, a: 'proj:' + p.id }));
-    const nameOf = (id) => (projects.find(p => p.id === id) || {}).name || 'No project';
-    const byTitle = chats.filter(c => !n || c.title.toLowerCase().includes(n)).slice(0, n ? 30 : 12).map(c => ({ g: 'Chats', i: MessageSquare, l: c.title, sub: nameOf(c.projectId), a: 'chat:' + c.key }));
-    const seen = new Set(byTitle.map(x => x.a));
-    const inText = hits.filter(h => !seen.has('chat:' + h.key)).map(h => { const c = chats.find(x => x.key === h.key); return c ? { g: 'Found inside chats', i: Search, l: c.title, sub: h.snippet, a: 'chat:' + c.key } : null; }).filter(Boolean);
-    return [...acts, ...projs, ...byTitle, ...inText];
-  }, [q, chats, projects, hits, hasWeb, hasProject]);
-  useEffect(() => setHi(0), [q]);
-  const box = useRef(null);
-  // Tab stays inside the palette while it is open.
-  const trap = (e) => {
-    if (e.key !== 'Tab' || !box.current) return;
-    const f = [...box.current.querySelectorAll('input, button:not([disabled])')];
-    if (!f.length) return;
-    const i = f.indexOf(document.activeElement);
-    const next = e.shiftKey ? (i <= 0 ? f[f.length - 1] : f[i - 1]) : (i < 0 || i === f.length - 1 ? f[0] : f[i + 1]);
-    e.preventDefault();
-    next.focus();
-  };
-  let last = null;
-  return createPortal(
-    <div className="scrim" onMouseDown={onClose}>
-      <div ref={box} className="palette" role="dialog" aria-modal="true" aria-label="Search chats, projects and actions" onMouseDown={e => e.stopPropagation()}
-        onKeyDown={(e) => { trap(e); if (e.key === 'Escape' && e.target.tagName !== 'INPUT') { e.stopPropagation(); onClose(); } }}>
-        <div className="pal-in"><I i={searching ? LoaderCircle : Search} s={17} className={`muted ${searching ? 'spin' : ''}`} />
-          <input autoFocus aria-label="Search chats, their text, projects and actions" placeholder="Search chats, their text, projects and actions…" value={q} onChange={e => setQ(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-              if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(items.length - 1, h + 1)); }
-              if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, h - 1)); }
-              if (e.key === 'Enter' && items[hi]) { run(items[hi].a); onClose(); }
-            }} />
-          <Kbd>Esc</Kbd>
-        </div>
-        <div className="pal-list">
-          {items.length === 0 && <div className="pal-empty">{searching ? 'Searching inside chats…' : 'No results'}</div>}
-          {items.map((x, i) => {
-            const head = x.g !== last ? <div className="pal-g">{x.g}</div> : null;
-            last = x.g;
-            return (
-              <React.Fragment key={x.a + x.g}>
-                {head}
-                <button className={`pal-i ${i === hi ? 'hi' : ''}`} onMouseEnter={() => setHi(i)} onClick={() => { run(x.a); onClose(); }}>
-                  <I i={x.i} s={15} /><span className="pal-l">{x.l}</span>{x.sub && <span className="pal-sub">{x.sub}</span>}{x.h && <Kbd>{x.h}</Kbd>}
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
