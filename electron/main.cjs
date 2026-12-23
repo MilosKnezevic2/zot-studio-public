@@ -671,9 +671,9 @@ async function shutdownServices() {
 }
 
 /* ------------------------------------------------------ app-level handlers */
+let lastOverlay = null; // the window-control colours last set (tests compare them with the header under them)
 function overlayFor(t) {
-  if (t && t.color) return { color: t.color, symbolColor: t.symbol || '#a3a8ae', height: 48 };
-  return t && t.base === 'light' ? { color: '#f5f7fc', symbolColor: '#4d535a', height: 48 } : { color: '#070a16', symbolColor: '#a3a8ae', height: 48 };
+  return t && t.color ? { color: t.color, symbolColor: t.symbol || '#a3a8ae', height: 48 } : t && t.base === 'light' ? { color: '#f5f7fc', symbolColor: '#4d535a', height: 48 } : { color: '#070a16', symbolColor: '#a3a8ae', height: 48 };
 }
 // A zot older than the tested one may print events Studio does not know: one warning, set or cleared on each check.
 async function checkZot(force) {
@@ -753,7 +753,7 @@ function registerApp() {
   });
   handle('win:theme', (t, { window: w }) => {
     nativeTheme.themeSource = t && t.base === 'light' ? 'light' : 'dark';
-    if (w === win && z.IS_WIN) { try { w.setTitleBarOverlay(overlayFor(t)); } catch { /* not supported */ } }
+    if (w === win && z.IS_WIN) { try { const o = overlayFor(t); w.setTitleBarOverlay(o); lastOverlay = o; } catch { /* not supported */ } }
     return { ok: true };
   });
   handle('preview:lab', (params) => { openLab(params); return { ok: true }; });
@@ -784,7 +784,7 @@ function registerApp() {
     return { ok: true, polluted, objKeys: Object.keys({}).length, rss: m.rss, heap: m.heapUsed, handles: (process._getActiveHandles ? process._getActiveHandles().length : -1), kids: [...tracked.values()], pid: process.pid,
       previewDownloadListeners: lc(prev, 'will-download'), defaultDownloadListeners: lc(session.defaultSession, 'will-download'), warnings: warnings.slice(-10), guestsWatched: guestWatch.size, guestLimitMb: GUEST_MEM_LIMIT_KB / 1024 };
   });
-  handle('test:stateInfo', async () => { await writeStateNow(); return { ok: true, mainGuard: !!mainGuard, bakGuard, mainGood, saveFails, notices: [...notices.keys()], projects: state.projects.length, file: stateFile() }; });
+  handle('test:stateInfo', async () => { await writeStateNow(); return { ok: true, overlay: lastOverlay, mainGuard: !!mainGuard, bakGuard, mainGood, saveFails, notices: [...notices.keys()], projects: state.projects.length, file: stateFile() }; });
   // Real keyboard input (not a synthetic DOM event): key names as in Electron's accelerator keyCodes, e.g. 'Tab', 'Escape'.
   handle('test:key', async (p, { window: w }) => {
     const keys = Array.isArray(p && p.keys) ? p.keys.slice(0, 200) : [];
