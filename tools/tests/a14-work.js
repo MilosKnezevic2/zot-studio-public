@@ -51,16 +51,18 @@
   const paused = await T.until(() => T.q('.send.pause.on') && T.q('.live-chip.paused'), 8000);
   out.push(T.ok('after Pause the header says Paused and the button turns into Resume', !!paused, (T.q('.hdr-tools') || {}).textContent));
   await T.sleep(1000);
-  const lenA = (T.qa('.amsg').pop() || {}).textContent.length;
+  // only what zot streamed counts: the elapsed time in the same row keeps counting (9s -> 10s adds a character)
+  const streamed = () => [...T.qa('.amsg').pop().querySelectorAll('.prose')].reduce((n, p) => n + p.textContent.length, 0);
+  const lenA = streamed();
   await T.sleep(3000);
-  const lenB = (T.qa('.amsg').pop() || {}).textContent.length;
+  const lenB = streamed();
   out.push(T.ok('while paused nothing new arrives', lenA === lenB, `${lenA} -> ${lenB}`));
   const runs = (await window.zot.invoke('run:list', {})).runs;
   out.push(T.ok('the run is still alive and marked paused', runs.length === 1 && runs[0].paused === true, JSON.stringify(runs.map(r => r.paused))));
   T.click(T.q('.send.pause'));
   await T.until(() => !T.q('.send.pause.on'), 8000);
   await T.sleep(1500);
-  const lenC = (T.qa('.amsg').pop() || {}).textContent.length;
+  const lenC = streamed();
   out.push(T.ok('after Resume it goes on from where it was', lenC > lenB, `${lenB} -> ${lenC}`));
   await T.until(() => !T.q('.send.stop'), 20000);
   const txt = (T.qa('.amsg').pop() || {}).textContent;

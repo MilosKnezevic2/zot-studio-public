@@ -6,7 +6,7 @@ import {
   CornerDownRight, FolderPlus, X, Zap, Layers, Wrench, TriangleAlert, CircleAlert, ArrowDown, FileDiff, Image as ImageIcon, RefreshCw, KeyRound, Pencil,
   Pause, Play, BookText, ShieldCheck, ListChecks, Radar,
 } from 'lucide-react';
-import { I, DiffStat, notify, openUrl, copyText, store, useTicker, Pop } from '../ui/ui.jsx';
+import { I, DiffStat, notify, openUrl, copyText, store, useTicker, Pop, ZMark, ZLight, justStarted } from '../ui/ui.jsx';
 import { renderMarkdown } from '../lib/markdown.js';
 import { clockTime, fullTime, duration, money, compact } from '../lib/format.js';
 import { api, on, localPathOf } from './api.js';
@@ -285,7 +285,7 @@ const Step = memo(function Step({ item, running, progress, onFile, onImage }) {
   return (
     <>
       <button className={`step ${err ? 'err' : ''} ${live ? 'running' : ''}`} onClick={() => setOpen(o => !o)} title={d.detail}>
-        <span className="step-ic">{live ? <I i={LoaderCircle} s={13} className="spin" /> : <I i={err ? TriangleAlert : d.icon} s={13} />}</span>
+        <span className="step-ic">{live ? <ZMark s={13} still /> : <I i={err ? TriangleAlert : d.icon} s={13} />}</span>
         <span className="step-l">{d.label}</span>
         <span className="step-d">{d.file ? baseName(d.file) : d.detail}</span>
         {stat && <DiffStat add={stat[0]} del={stat[1]} />}
@@ -305,7 +305,7 @@ const AssistantTurn = memo(function AssistantTurn({ turn, last, running, run, li
   const work = items.filter((it, i) => i <= lastTool || it.t === 'reasoning');
   const answer = items.filter((it, i) => i > lastTool && (it.t === 'text' || it.t === 'image'));
   const tools = items.filter(it => it.t === 'tool');
-  const busy = last && running;
+  const busy = last && running, held = !!(busy && run && run.paused), done = tools.filter(t => t.result), lastDone = done[done.length - 1];
   const sum = summarise(tools);
   const open = openState === null ? false : openState;
   const liveTool = busy && live && live.tools && live.tools.length ? live.tools[live.tools.length - 1] : null;
@@ -320,12 +320,12 @@ const AssistantTurn = memo(function AssistantTurn({ turn, last, running, run, li
   const hasWork = work.length > 0 || busy;
   const text = answer.filter(a => a.t === 'text').map(a => a.text).join('\n\n');
   return (
-    <div className="amsg">
+    <div className="amsg" data-run={busy ? (held ? 'paused' : (run && run.status) || 'thinking') : undefined}>
       {hasWork && (
         <div className={`work ${open ? 'open' : ''} ${busy ? 'live' : ''}`}>
           <button className="work-h" onClick={() => setOpen(!open)}>
-            {busy ? <I i={LoaderCircle} s={14} className="spin accent-t" /> : sum.errs ? <I i={TriangleAlert} s={14} className="warn-t" /> : <I i={CircleCheck} s={14} className="ok" />}
-            <span className="work-sum">{busy ? <>{status}… · <Since from={run && run.startedAt} /></> : `${sum.text}${sum.errs ? ` · ${sum.errs} step${sum.errs === 1 ? '' : 's'} had a problem` : ''}`}</span>
+            <span className="work-ic">{busy ? <ZMark s={16} paused={held} beat={done.length} bad={!!(lastDone && lastDone.result.isError)} /> : sum.errs ? <I i={TriangleAlert} s={14} className="warn-t" /> : <I i={CircleCheck} s={14} className="ok" />}</span>
+            <span className="work-sum">{busy ? <>{status}… · <Since from={run && run.startedAt} />{!held && <ZLight />}</> : `${sum.text}${sum.errs ? ` · ${sum.errs} step${sum.errs === 1 ? '' : 's'} had a problem` : ''}`}</span>
             <I i={ChevronRight} s={14} className="caret" />
           </button>
           {open && (
@@ -336,7 +336,7 @@ const AssistantTurn = memo(function AssistantTurn({ turn, last, running, run, li
                     : it.t === 'text' ? <div key={i} className="step note"><span className="step-ic"><I i={Sparkles} s={13} /></span><span>{it.text.length > 1600 ? it.text.slice(0, 1600) + '…' : it.text}</span></div>
                       : it.t === 'image' ? <img key={i} className="step-img" src={it.src} alt="" onClick={() => onImage(it.src)} /> : null
               ))}
-              {busy && live && live.tools && live.tools.map(t => { const d = livePreview(t); return <div key={'lt' + t.id} className="step running" title={d.title}><span className="step-ic"><I i={LoaderCircle} s={13} className="spin" /></span><span className="step-l">{d.label}</span><span className="step-d">{d.detail}</span></div>; })}
+              {busy && live && live.tools && live.tools.map(t => { const d = livePreview(t); return <div key={'lt' + t.id} className="step running" title={d.title}><span className="step-ic"><ZMark s={13} still /></span><span className="step-l">{d.label}</span><span className="step-d">{d.detail}</span></div>; })}
             </div>
           )}
         </div>
@@ -560,23 +560,23 @@ export function Thread({ chat, models, onFile, onSub, onSettings, onRecheck, onD
   return (
     <>
       <div className="scroll" ref={scrollRef} onScroll={onScroll}>
-        <div className="thread">
+        <div className={`thread${running && chat.stopped ? ' stopping' : ''}${chat.error && !running ? ' failed' : ''}`}>
           {chat.loading && <div className="thread-top"><span className="thinking"><I i={LoaderCircle} s={14} className="spin" /> Opening the chat…</span></div>}
           {chat.hiddenBefore > 0 && <div className="thread-top"><button className="btn sm ghost" onClick={onLoadEarlier}>Show {chat.hiddenBefore} earlier message{chat.hiddenBefore === 1 ? '' : 's'}</button></div>}
           {turns.map((t, i) => {
             const last = i === turns.length - 1;
-            if (t.kind === 'user') return <UserTurn key={i} msg={t.msg} onImage={setZoom} onEdit={onEditResend} />;
-            if (t.kind === 'compaction') return <div key={i} className="note-card" style={{ marginBottom: 24 }}><I i={Layers} s={14} /> Earlier conversation was summarised to save room.</div>;
-            return <AssistantTurn key={i} turn={t} last={last} running={running} run={chat.run} live={last ? chat.live : null} progress={chat.progress || {}} onFile={onFile} onImage={setZoom} onSub={onSub} modelLabel={last ? label : ''} />;
+            if (t.kind === 'user') return <UserTurn key={`${chat.cid || chat.key}:${i}`} msg={t.msg} onImage={setZoom} onEdit={onEditResend} />;
+            if (t.kind === 'compaction') return <div key={`${chat.cid || chat.key}:${i}`} className="note-card" style={{ marginBottom: 24 }}><I i={Layers} s={14} /> Earlier conversation was summarised to save room.</div>;
+            return <AssistantTurn key={`${chat.cid || chat.key}:${i}`} turn={t} last={last} running={running} run={chat.run} live={last ? chat.live : null} progress={chat.progress || {}} onFile={onFile} onImage={setZoom} onSub={onSub} modelLabel={last ? label : ''} />;
           })}
           {running && !lastIsAssistant && (
-            <div className="amsg">
-              <span className="thinking"><I i={LoaderCircle} s={14} className="spin accent-t" /> {chat.run.status === 'writing' ? 'Writing' : 'Thinking'}… · <Since from={chat.run.startedAt} /></span>
+            <div className={`amsg${justStarted(chat.run.startedAt) ? ' fresh' : ''}`} data-run={chat.run.paused ? 'paused' : chat.run.status || 'thinking'}>
+              <span className="thinking"><ZMark paused={!!chat.run.paused} /> <span className="work-sum">{chat.run.status === 'writing' ? 'Writing' : 'Thinking'}… · <Since from={chat.run.startedAt} />{!chat.run.paused && <ZLight />}</span></span>
               {chat.live && chat.live.reasoning && !chat.live.text && <div className="think-txt">{liveTail(chat.live.reasoning)}</div>}
               {/* the first steps of a new answer, while zot is still writing them */}
               {chat.live && chat.live.tools && chat.live.tools.length > 0 && (
                 <div className="work live open"><div className="steps">
-                  {chat.live.tools.map(t => { const d = livePreview(t); return <div key={'lt' + t.id} className="step running" title={d.title}><span className="step-ic"><I i={LoaderCircle} s={13} className="spin" /></span><span className="step-l">{d.label}</span><span className="step-d">{d.detail}</span></div>; })}
+                  {chat.live.tools.map(t => { const d = livePreview(t); return <div key={'lt' + t.id} className="step running" title={d.title}><span className="step-ic"><ZMark s={13} still /></span><span className="step-l">{d.label}</span><span className="step-d">{d.detail}</span></div>; })}
                 </div></div>
               )}
               {chat.live && chat.live.text && <Prose text={chat.live.text} live />}
@@ -713,7 +713,7 @@ function PromptPicker({ onUse, onClose }) {
   );
 }
 
-export function Composer({ draftKey, running, paused, onPause, queued = [], onUnqueue, onSend, onStop, openModel, provider, model, effort, models, usage, placeholder, seed, projectId, chatKey, disabled }) {
+export function Composer({ draftKey, running, started = 0, paused, onPause, queued = [], onUnqueue, onSend, onStop, openModel, provider, model, effort, models, usage, placeholder, seed, projectId, chatKey, disabled }) {
   const [pp, setPp] = useState(null);
   const key = 'zs.draft.' + draftKey;
   const attKey = 'zs.atts.' + draftKey;
@@ -845,7 +845,7 @@ export function Composer({ draftKey, running, paused, onPause, queued = [], onUn
   return (
     <div className="composer-wrap">
       {queued.length > 0 && <div className="queue">{queued.map((q, i) => <div key={i} className="queue-i"><I i={LoaderCircle} s={12} className="muted" /><span>Next: {q.text || `${q.attachments.length} file(s)`}</span><button className="ibtn xs" title="Remove from the queue" onClick={() => onUnqueue(i)}><I i={X} s={12} /></button></div>)}</div>}
-      <div className={`composer ${running ? 'running' : ''} ${drop ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrop(true); }} onDragLeave={() => setDrop(false)} onDrop={onDrop}>
+      <div className={`composer ${running ? 'running' : ''}${running && justStarted(started) ? ' fresh' : ''} ${drop ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrop(true); }} onDragLeave={() => setDrop(false)} onDrop={onDrop}>
         {atts.length > 0 && (
           <div className="atts">
             {atts.map(a => (

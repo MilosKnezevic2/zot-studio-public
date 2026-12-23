@@ -5,7 +5,7 @@ import {
   PanelLeft, FolderOpen, Pencil, CornerDownRight, Layers, CalendarDays, Inbox, Pin, PinOff, TriangleAlert, Github, RefreshCw,
   Columns2,
 } from 'lucide-react';
-import { I, Pop, MenuItem, Kbd, Modal } from '../ui/ui.jsx';
+import { I, Pop, MenuItem, Kbd, Modal, ZMark } from '../ui/ui.jsx';
 import { api } from './api.js';
 
 const GROUPS = ['Today', 'Yesterday', 'This week', 'Older'];
@@ -28,11 +28,17 @@ export function shortWhen(iso) {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : '2-digit' });
 }
 
-function ChatNode({ c, depth, kids, chatKey, onChat, open, setOpen, onMenu, showProject, projects, running, renaming, onRename }) {
+function ChatNode({ c, depth, kids, chatKey, onChat, open, setOpen, onMenu, showProject, projects, running, paused, renaming, onRename }) {
   const list = kids[c.key] || [];
   const isOpen = open[c.key] !== false;
   const proj = showProject && c.projectId ? projects.find(p => p.id === c.projectId) : null;
   const busy = running.has(c.key);
+  // Its unread dot lands once when the chat finished while this list was on screen (motion.css zc-land). The row is keyed
+  // by the chat's cid, so a new chat keeps this state when its key changes at the end of its first run; after landing the
+  // dot drops the class, so a row that moves (the list re-sorts) does not land again.
+  const [seen, setSeen] = useState(busy);
+  if (busy && !seen) setSeen(true);
+  else if (seen && !busy && c.key === chatKey) setSeen(false);
   return (
     <>
       <div className={`node ${c.key === chatKey ? 'on' : ''} ${c.unread ? 'unread' : ''}`} style={{ '--d': Math.min(depth, 6) }} title={c.title}
@@ -44,11 +50,11 @@ function ChatNode({ c, depth, kids, chatKey, onChat, open, setOpen, onMenu, show
           ? <RenameInput initial={c.title} onDone={(v) => onRename(c, v)} />
           : <span className="node-t">{c.pinned && <I i={Pin} s={11} className="muted" style={{ marginRight: 5, verticalAlign: -1 }} />}{c.title}</span>}
         {proj && <span className="node-proj" style={{ '--h': proj.hue }}>{proj.name}</span>}
-        <span className="node-st">{busy ? <I i={LoaderCircle} s={13} className="spin accent-t" /> : c.unread ? <span className="dot-unread" /> : null}</span>
+        <span className="node-st">{busy ? <ZMark s={13} still={c.key === chatKey} paused={!!paused && paused.has(c.key)} /> : c.unread ? <span className={`dot-unread${seen ? ' landed' : ''}`} onAnimationEnd={() => setSeen(false)} /> : null}</span>
         <span className="node-time">{shortWhen(c.updated)}</span>
         <button className="node-more" title="More" onClick={e => { e.stopPropagation(); onMenu(e, c); }}><I i={MoreHorizontal} s={14} /></button>
       </div>
-      {isOpen && list.map(k => <ChatNode key={k.key} c={k} depth={depth + 1} kids={kids} chatKey={chatKey} onChat={onChat} open={open} setOpen={setOpen} onMenu={onMenu} showProject={showProject} projects={projects} running={running} renaming={renaming} onRename={onRename} />)}
+      {isOpen && list.map(k => <ChatNode key={k.cid || k.key} c={k} depth={depth + 1} kids={kids} chatKey={chatKey} onChat={onChat} open={open} setOpen={setOpen} onMenu={onMenu} showProject={showProject} projects={projects} running={running} paused={paused} renaming={renaming} onRename={onRename} />)}
     </>
   );
 }
@@ -62,7 +68,9 @@ function RenameInput({ initial, onDone }) {
     onBlur={() => finish(v)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') finish(v); if (e.key === 'Escape') finish(null); }} />;
 }
 
-export default function Sidebar({ projects, chats, loading, projectId, setProjectId, chatKey, onChat, onSplitChat, onSplitProject, onNew, onNewSub, onNewProject, onPalette, onCollapse, running, onRunning, theme, onTheme, onMedia, mediaCount, mediaScope, onSettings, toast, refresh, onSetupRepo }) {
+export default function Sidebar({ projects, chats, loading, projectId, setProjectId, chatKey, onChat, onSplitChat, onSplitProject, onNew, onNewSub, onNewProject, onPalette, onCollapse, running, runs, onRunning, theme, onTheme, onMedia, mediaCount, mediaScope, onSettings, toast, refresh, onSetupRepo }) {
+  // Runs that are paused (run:list): their marks turn amber and stand still. Both keys: a new chat is listed as new:... during its first run.
+  const paused = useMemo(() => new Set((runs || []).filter(r => r.paused).flatMap(r => [r.sessionPath, r.chatKey].filter(Boolean))), [runs]);
   const [mode, setMode] = useState(() => { try { return localStorage.getItem('zs.sideMode') === 'date' ? 'date' : 'project'; } catch { return 'project'; } });
   const [open, setOpen] = useState({});
   const [projOpen, setProjOpen] = useState({});
@@ -138,7 +146,7 @@ export default function Sidebar({ projects, chats, loading, projectId, setProjec
     refresh();
   };
 
-  const node = (c, showProject) => <ChatNode key={c.key} c={c} depth={0} kids={kids} chatKey={chatKey} onChat={onChat} open={open} setOpen={setOpen} onMenu={(e, x) => setMenu({ el: e.currentTarget, kind: 'chat', item: x })} showProject={showProject} projects={projects} running={running} renaming={renaming} onRename={renameChat} />;
+  const node = (c, showProject) => <ChatNode key={c.cid || c.key} c={c} depth={0} kids={kids} chatKey={chatKey} onChat={onChat} open={open} setOpen={setOpen} onMenu={(e, x) => setMenu({ el: e.currentTarget, kind: 'chat', item: x })} showProject={showProject} projects={projects} running={running} paused={paused} renaming={renaming} onRename={renameChat} />;
 
   return (
     <aside className="side">
@@ -177,7 +185,7 @@ export default function Sidebar({ projects, chats, loading, projectId, setProjec
                     <span className="pmark" style={{ '--h': p.hue }}>{(p.name || '?')[0].toUpperCase()}</span>
                     {renamingProj === p.id ? <RenameInput initial={p.name} onDone={(v) => renameProj(p, v)} /> : <span className="pname">{p.name}</span>}
                     {p.missing && <I i={TriangleAlert} s={12} className="warn-t" />}
-                    {anyRun && <I i={LoaderCircle} s={12} className="spin accent-t" />}
+                    {anyRun && <ZMark s={12} still={isOpen} paused={mine.every(c => !running.has(c.key) || paused.has(c.key))} />}
                     <span className="pcount">{mine.length}</span>
                     <button className="node-more" onClick={(e) => { e.stopPropagation(); setProjectId(p.id); onNew(p.id); }} title="New chat in this project"><I i={Plus} s={14} /></button>
                     <button className="node-more" title="More" onClick={(e) => { e.stopPropagation(); setMenu({ el: e.currentTarget, kind: 'project', item: p }); }}><I i={MoreHorizontal} s={14} /></button>
@@ -240,7 +248,7 @@ export default function Sidebar({ projects, chats, loading, projectId, setProjec
 
       <div className="side-foot">
         <button className={`run-pill ${runCount ? '' : 'idle'}`} onClick={onRunning}>
-          {runCount ? <I i={LoaderCircle} s={13} className="spin" /> : <span className="dot-idle" />} {runCount ? `${runCount} running` : 'Idle'}
+          {runCount ? <ZMark s={13} still /> : <span className="dot-idle" />} {runCount ? `${runCount} running` : 'Idle'}
         </button>
         <div className="grow" />
         <button className="ibtn sm media-btn" title={`Media of ${mediaScope} · ${mediaCount} file${mediaCount === 1 ? '' : 's'}`} onClick={onMedia}><I i={Images} s={16} />{mediaCount > 0 && <span className="media-n">{mediaCount > 99 ? '99+' : mediaCount}</span>}</button>

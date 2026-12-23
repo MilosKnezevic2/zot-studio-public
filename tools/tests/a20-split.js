@@ -84,6 +84,7 @@
   window.__pB = window.__focused();
   await T.until(() => T.q('section.pane[data-focused="true"] .composer textarea') && !T.q('section.pane[data-focused="true"] .composer textarea').disabled, 8000);
   await window.__send('[stream:25000:beta] beta two');
+  window.__betaAt = Date.now();
   // A 4th: Ctrl+click on the gamma chat is refused with a message.
   const gn = window.__node('hello gamma');
   gn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
@@ -102,7 +103,20 @@
   out.push(T.ok('both panes stream at once', /alpha-2/.test(a) && /beta-2/.test(b)));
   out.push(T.ok('pane A shows only its own run', /alpha one/.test(a) && !/beta/.test(a), a.slice(-160)));
   out.push(T.ok('pane beta shows only its own run', /beta two/.test(b) && !/alpha/.test(b), b.slice(-160)));
-  out.push(T.ok('both pane headers show that zot works', window.__pane('main').querySelector('.pane-head .spin') && window.__pane(window.__pB).querySelector('.pane-head .spin')));
+  out.push(T.ok('both pane headers show that zot works', window.__pane('main').querySelector('.pane-head .zm') && window.__pane(window.__pB).querySelector('.pane-head .zm')));
+  // Motion (motion.css): the focused pane's head mark is still, the other one sparks, the other thread's spark is hidden.
+  // The motion block is switched on through the CSSOM, so this also runs where Windows animation effects are off.
+  const np = document.styleSheets && [...document.styleSheets].flatMap(x => { try { return [...x.cssRules]; } catch { return []; } })
+    .find(r => r instanceof CSSMediaRule && /no-preference/.test(r.conditionText) && /\.zm/.test(r.cssText));
+  if (np) np.media.mediaText = 'all';
+  {
+    const f = T.q('section.pane.focused'), u = T.qa('section.pane').find(s => s !== f && !s.hidden && s.querySelector('.pane-head .zm'));
+    const hi = u && u.querySelector('.pane-head .zm > i'), ti = u && u.querySelector('.thread .work-ic > .zm > i, .thread .thinking > .zm > i');
+    const tl = u && u.querySelector('.thread .zl');
+    out.push(T.ok('split motion: one spark in the unfocused pane head, a still head for the focused pane, a hidden thread spark and light',
+      !!np && !!hi && hi.getAnimations().length === 1 && !!(f && f.querySelector('.pane-head .zm.still')) && !!ti && getComputedStyle(ti).visibility === 'hidden' && (!tl || getComputedStyle(tl).visibility === 'hidden'),
+      `np=${!!np} hi=${!!hi} ti=${!!ti}`));
+  }
   // A press in pane 2 (the draft of A) focuses it; typed text stays in that pane's message box.
   const p2 = window.__panes().find(p => p.dataset.pane !== 'main' && p.dataset.pane !== window.__pB);
   window.__p2 = p2.dataset.pane;
@@ -110,10 +124,14 @@
   out.push(T.ok('a press focuses the pane', !!(await T.until(() => window.__focused() === window.__p2, 2000)), window.__focused()));
   T.type(p2.querySelector('.composer textarea'), 'draft text only for A'); await T.sleep(200);
   out.push(T.ok('a draft stays in its own pane', !window.__pane(window.__pB).querySelector('.composer textarea').value.includes('draft text only') && !window.__pane('main').querySelector('.composer textarea').value.includes('draft text only')));
-  // A press in pane beta: the header follows.
+  // A press in pane beta: the header follows. Its run is older than the 2.5 s in which a start may still light up.
+  await T.until(() => Date.now() - window.__betaAt > 2700, 5000);
   window.__press(window.__pane(window.__pB).querySelector('.thread, .center'));
   await T.until(() => window.__focused() === window.__pB, 2000);
   out.push(T.ok('the header follows the focused pane', /beta/.test(T.q('.hdr-crumbs').textContent), T.q('.hdr-crumbs').textContent));
+  await T.sleep(300);
+  const again = document.getAnimations().filter(x => ['zc-launch', 'zc-beat', 'zc-ignite', 'zc-rise'].includes(x.animationName)).map(x => x.animationName);
+  out.push(T.ok('focusing a running pane plays nothing of its start again', again.length === 0, again.join()));
   // Project A has a site: its Preview opens once; focusing beta (no site) closes it.
   window.__press(window.__pane('main').querySelector('.center'));
   await T.until(() => window.__focused() === 'main', 2000);
@@ -144,7 +162,10 @@
   // A run that ends in a folded pane marks its chat unread; showing that pane by its tab clears the mark.
   const tabOf = (id) => T.qa('[data-testid=pane-tab]').find(t => t.dataset.pane === id);
   T.click(tabOf(window.__pB));
-  await T.until(() => window.__focused() === window.__pB && !window.__pane(window.__pB).querySelector('.send.stop'), 30000);
+  // A new chat's first run ends in this pane: the pane stays (the chat is not taken for deleted before the list has it).
+  const ended2 = await T.until(() => { const p = window.__pane(window.__pB); return !p || (window.__focused() === window.__pB && !p.querySelector('.send.stop')); }, 30000);
+  out.push(T.ok('a new chat keeps its pane when its first run ends', !!ended2 && !!window.__pane(window.__pB), `panes=${window.__count()}`));
+  if (!window.__pane(window.__pB)) return out.join('\n');
   await window.__send('[stream:6000:gam] beta three');
   const started = await T.until(() => window.__pane(window.__pB).querySelector('.send.stop'), 6000);
   T.click(tabOf('main'));

@@ -4,6 +4,11 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.3-beta.1 - 2026-12-24
+
+- New motion while zot works: the Z of the logo draws itself in one calm 4-second pulse next to "Thinking", "Writing" and the step that runs, and a soft light runs under the status. Every mark in the window (header, sidebar, split panes) moves in the same pulse, and the chat you are looking at stays still in the sidebar. A finished step lights the Z once, and a clean finish draws a short line under the summary. A paused chat turns amber and stands still. With Windows animation effects off nothing moves, and with a high contrast theme the Z takes the system text colour.
+- Fixed: in split view the pane of a new chat could close by itself when its first answer ended, and with one chat the window could jump to an empty new chat at that moment. It could happen when the chat list from disk came late or an older list arrived last. Studio now ignores an older list and keeps a new chat until the list from disk has it.
+
 ## 1.6.2 - 2026-12-23
 
 - Fixed: the window buttons (minimize, maximize, close) now have the same colour as the bar behind them in every theme. In Zot Navy and Paper the blue glow showed behind the bar but not behind the buttons.

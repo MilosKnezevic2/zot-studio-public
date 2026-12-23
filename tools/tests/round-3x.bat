@@ -51,6 +51,12 @@ for %%i in (1 2 3) do (
   echo ---- a21-titlebar >> %TEMP%\zs-round-3x.log
   findstr /c:FAIL tools\tests\out\a21-titlebar.log >> %TEMP%\zs-round-3x.log
   findstr /c:SUMMARY tools\tests\out\a21-titlebar.log >> %TEMP%\zs-round-3x.log
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\stop-test-electrons.ps1 >nul
+  call tools\tests\app-bg.bat a22-motion
+  ping -n 150 127.0.0.1 >nul
+  echo ---- a22-motion >> %TEMP%\zs-round-3x.log
+  findstr /c:FAIL tools\tests\out\a22-motion.log >> %TEMP%\zs-round-3x.log
+  findstr /c:SUMMARY tools\tests\out\a22-motion.log >> %TEMP%\zs-round-3x.log
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\stop-test-electrons.ps1 >nul
 echo end %DATE% %TIME% >> %TEMP%\zs-round-3x.log

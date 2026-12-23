@@ -2,8 +2,8 @@
 // display: contents), so the window looks exactly as before. A pointer press or keyboard focus inside a pane focuses it
 // in the capture phase; every pane body is the same React tree, so the click that focuses also lands.
 
-import { LoaderCircle, X } from 'lucide-react';
-import { I } from '../../ui/ui.jsx';
+import { X } from 'lucide-react';
+import { I, ZMark } from '../../ui/ui.jsx';
 import './split.css';
 
 function Mark({ project }) {
@@ -25,7 +25,7 @@ export default function SplitView({ layout, visible, info, onFocus, onClose, chi
               <button key={p.id} role="tab" aria-selected={on} className={`pane-tab${on ? ' on' : ''}`} data-testid="pane-tab" data-pane={p.id}
                 title={d.project ? `${d.project.name} / ${d.title}` : d.title} onClick={() => onFocus(p.id)}>
                 <Mark project={d.project} /><span className="pane-tab-t">{d.title}</span>
-                {d.running && <I i={LoaderCircle} s={12} className="spin accent-t" />}
+                {d.running && <ZMark s={12} still={on} paused={!!(d.chat && d.chat.run && d.chat.run.paused)} />}
               </button>
             );
           })}
@@ -45,7 +45,7 @@ export default function SplitView({ layout, visible, info, onFocus, onClose, chi
                   <Mark project={d.project} />
                   {d.project && <span className="pane-proj">{d.project.name}</span>}
                   <span className="pane-title" title={d.title}>{d.title}</span>
-                  {d.running && <I i={LoaderCircle} s={13} className="spin accent-t" />}
+                  {d.running && <ZMark s={13} still={focused} paused={!!(d.chat && d.chat.run && d.chat.run.paused)} />}
                   <button className="ibtn sm pane-close" data-testid="pane-close" title="Close this pane. zot keeps working." aria-label="Close this pane. zot keeps working."
                     onClick={(e) => { e.stopPropagation(); onClose(p.id); }}><I i={X} s={13} /></button>
                 </div>

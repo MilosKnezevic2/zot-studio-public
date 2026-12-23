@@ -1,0 +1,196 @@
+/* Zot Current: the motion while zot works on a prompt, made from the logo: its Z and its blue-to-cyan light.
+   One 4 s pulse drives it. A spark draws the Z (0-48 %), the light runs on under the status text (45-77 %), then
+   everything rests. Each mark takes its place in the pulse from the page clock when it mounts (ZMark and ZLight in
+   src/ui/ui.jsx set --zc-sync), so every mark in the window fires as one heartbeat.
+   Rules: only transform and opacity move, so the compositor does the work; no JS loops, no timers. Every animation and
+   transition sits in the @media (prefers-reduced-motion: no-preference) block; what is outside it is the still look
+   that reduced motion keeps. Keyframes are named zc-*. Hooks: .amsg[data-run] on the live turn (thinking, tool,
+   writing, finishing, paused), .thread.stopping / .thread.failed, .zm.paused / .still / .relit, split pane focus.
+   Loaded last (src/main.jsx, after brand.css). Tests: unit/motion-css.test.mjs (this file), app a22-motion. */
+
+/* ------------------------------------------------------------------ colours, every theme */
+:root {
+  --zc-cycle: 4s; /* PULSE_MS in src/ui/ui.jsx */
+  --zc-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath \
+d='M3.2 4h9.6L3.2 12h9.6' fill='none' stroke='%23000' stroke-width='2.7' stroke-linecap='round' \
+stroke-linejoin='round'/%3E%3C/svg%3E");
+  --zc-a: var(--accent);                                      /* where the light starts */
+  --zc-b: var(--accent-text);                                 /* where it ends */
+  --zc-hot: color-mix(in srgb, var(--accent-text) 50%, #fff); /* the spark: lighter than the Z on dark themes */
+  --zc-track: .5;                                             /* the Z between two sparks */
+  --zc-fill: var(--accent-text);                              /* the Z itself: the accent tuned for text, 3:1 or more */
+}
+/* on light themes (Paper, Sky, Sand) the spark is a deeper glint of the accent over a paler Z */
+[data-theme='light'] { --zc-hot: color-mix(in srgb, var(--accent) 72%, #000); --zc-track: .45; }
+/* the logo's own blue and cyan in the two default themes */
+[data-skin='graphite'] { --zc-a: #3d4bff; --zc-b: #0aa5ff; --zc-hot: #a6e4ff; --zc-fill: linear-gradient(135deg, #6b9bff, #0aa5ff); }
+[data-skin='paper'] { --zc-a: #3d4bff; --zc-b: #0a8fe8; --zc-fill: linear-gradient(135deg, #3d4bff, #1a47d6); }
+/* a mark with no words next to it (sidebar, pane heads and tabs) stays at 3:1 contrast or more between two sparks;
+   in the chat and the header chip the words say the state, so the Z may rest dimmer there and the spark shows more */
+.node-st .zm, .phead .zm, .pane-head .zm, .pane-tab .zm { --zc-track: .8; }
+
+/* ------------------------------------------------------------------ the Z mark (ZMark in src/ui/ui.jsx) */
+.zm {
+  position: relative; display: inline-block; flex: none; vertical-align: middle;
+  width: var(--zm, 14px); height: var(--zm, 14px);
+  -webkit-mask: var(--zc-z) center / contain no-repeat;
+  mask: var(--zc-z) center / contain no-repeat;
+}
+.zm::before { content: ''; position: absolute; inset: 0; background: var(--zc-fill); }
+.zm > i, .zm > b { position: absolute; opacity: 0; pointer-events: none; }
+/* the spark is half the mark, so translating it by -10 % / 110 % lands it exactly on the Z's four corners */
+.zm > i {
+  left: 0; top: 0; width: 50%; height: 50%; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--zc-hot), color-mix(in srgb, var(--zc-b) 70%, transparent) 55%, transparent);
+}
+/* a finished step lights the whole Z once; red when that step failed */
+.zm > b { inset: 0; background: var(--zc-hot); }
+.zm > b.bad { background: var(--bad); }
+/* paused (zot's process is suspended): an amber Z that stands still, like the Paused chip */
+.zm.paused > i, .zm.paused > b { display: none; }
+.zm.paused::before, .amsg[data-run='paused'] .zm::before { background: var(--warn); }
+/* the work line's mark is drawn at 16 px and shown at 14 (scale .88 while live), so the check lands with a spring */
+.work-ic { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; }
+.work-ic > .zm { margin: -1px; }
+
+/* ------------------------------------------------------------------ status line and first row */
+.work-sum { position: relative; } /* holds the light (.zl) and the settle line; its overflow: hidden clips both */
+.zl { display: none; }            /* the light exists only with motion */
+
+/* ------------------------------------------------------------------ steps: a running tile is tinted */
+.step.running .step-ic {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* ------------------------------------------------------------------ reasoning tail: brand rail, oldest line fades
+   The mask is five lines high and anchored at the bottom, so a tail of one or two lines is never faded. */
+.think-txt {
+  border-left-color: color-mix(in srgb, var(--accent) 38%, var(--line-2));
+  -webkit-mask: linear-gradient(#0003, #000 1.5em) bottom / 100% calc(1.5em * 5) no-repeat;
+  mask: linear-gradient(#0003, #000 1.5em) bottom / 100% calc(1.5em * 5) no-repeat;
+}
+[data-skin='graphite'] .think-txt, [data-skin='paper'] .think-txt { border-image: var(--accent-line) 1; }
+
+/* ------------------------------------------------------------------ the caret while zot writes the answer */
+.amsg[data-run='writing'] .prose.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child:not(:has(> :is(p, ul, ol)))::after,
+.amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child > p:last-child::after,
+.amsg[data-run='writing'] .prose.live > blockquote:last-child > p:last-child::after {
+  content: ''; display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; vertical-align: -.14em;
+  border-radius: 1px; background: var(--accent-line);
+}
+
+/* ================================================================== motion (only when Windows allows it) */
+@media (prefers-reduced-motion: no-preference) {
+  /* the Z: the spark draws it once per pulse, in step with every other mark (--zc-sync from ZMark) */
+  .zm:not(.still):not(.paused)::before { opacity: var(--zc-track); }
+  .zm > i { animation: zc-spark var(--zc-cycle) linear var(--zc-sync, 0ms) infinite; }
+  .zm.still > i { display: none; }
+  /* lights up when a run starts (first row, header chip: .fresh, see justStarted in ui.jsx) and when zot goes on after a
+     pause; not when a running chat is opened later, and never while paused */
+  .amsg.fresh > .thinking > .zm:not(.paused), .live-chip.fresh > .zm:not(.paused), .zm.relit { animation: zc-ignite .55s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+  .zm > b { animation: zc-beat .7s ease-out; }
+
+  /* the light: takes over from the spark's last stroke and runs under the words, then rests */
+  .work-sum > .zl {
+    display: block; position: absolute; left: 0; bottom: 0; width: 45%; height: 3px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--zc-a) 35%, var(--zc-hot) 82%, transparent) center / 100% 1px no-repeat,
+      radial-gradient(closest-side, color-mix(in srgb, var(--zc-b) 38%, transparent), transparent);
+    transform: translateX(-100%);
+    animation: zc-line var(--zc-cycle) linear var(--zc-sync, 0ms) infinite;
+    transition: opacity .5s ease;
+  }
+  /* writing: the caret leads, the light fades out but keeps time, so it comes back in step on the next tool */
+  .amsg[data-run='writing'] .zl { opacity: 0; }
+  .amsg.fresh > .thinking { animation: zc-rise .3s ease-out backwards; }
+
+  /* the end of a turn. Transitions on elements that stay, so only the turn whose .live was just removed plays them;
+     an old chat never replays anything. A clean finish: the check springs in and the line draws across and fades. */
+  .work-ic { transition: transform .5s cubic-bezier(.3, 1.6, .5, 1); }
+  .work.live .work-ic { transform: scale(.88); transition: none; }
+  .work .work-sum::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, var(--zc-a), var(--zc-b)); transform-origin: 0 50%; opacity: 0;
+    transition: transform .8s cubic-bezier(.16, 1, .3, 1), opacity .6s ease-in .6s;
+  }
+  .work.live .work-sum::after { transform: scaleX(0); opacity: 1; transition: none; }
+  /* Stop pressed or paused: the line is already dark, so the end draws nothing */
+  .thread.stopping .work.live .work-sum::after, .amsg[data-run='paused'] .work.live .work-sum::after { opacity: 0; }
+  /* zot failed: no line and no spring */
+  .thread.failed .work .work-sum::after, .thread.failed .work-ic { transition: none; }
+  .work-ic:has(> .warn-t) ~ .work-sum::after { background: var(--warn); }
+
+  /* steps: a running tile is drawn in; when the step ends the same tile springs back (a click of completion) */
+  .step-ic { transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+  .step.running .step-ic { transform: scale(.88); }
+
+  /* the caret: each new piece of text rebuilds the answer and restarts this, so it stays solid while words arrive and
+     breathes only when zot waits longer than .6 s */
+  .amsg[data-run='writing'] .prose.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+  .amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child:not(:has(> :is(p, ul, ol)))::after,
+  .amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child > p:last-child::after,
+  .amsg[data-run='writing'] .prose.live > blockquote:last-child > p:last-child::after {
+    animation: zc-caret 1.3s ease-in-out .6s infinite;
+  }
+
+  /* the message box never loops (the person types there): one line of light along its top edge when a run starts */
+  .composer.running { position: relative; }
+  .composer.running.fresh::before {
+    content: ''; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; pointer-events: none; opacity: 0;
+    background: linear-gradient(90deg, transparent, var(--zc-a) 30%, var(--zc-b) 70%, transparent); transform-origin: 0 50%;
+    animation: zc-launch .9s cubic-bezier(.16, 1, .3, 1);
+  }
+
+  /* a chat that finished while the list was on screen: its unread dot lands where the Z was */
+  .node-st > .dot-unread.landed { animation: zc-land .6s cubic-bezier(.22, 1, .36, 1); }
+
+  /* split view: the focused pane gets the whole circuit, every other pane one spark in its head. The thread of a pane
+     that is not focused shows a still Z; its spark and light keep time unseen, so focusing it brings them back in step. */
+  .panes.multi .pane:not(.focused) .thread .zm:not(.still):not(.paused)::before { opacity: 1; }
+  /* hidden, not display: none, so the one-shots (a beat, the launch line) end unseen and do not play again on focus */
+  .panes.multi .pane:not(.focused) .thread .zm > :is(i, b), .panes.multi .pane:not(.focused) .zl,
+  .panes.multi .pane:not(.focused) .composer::before { visibility: hidden; }
+  .panes.multi .pane:not(.focused) .amsg[data-run='writing'] .prose.live *::after { animation: none; }
+}
+
+/* Windows contrast themes: the Z keeps a system colour (a mask over a background, which forced colours would drop) and
+   nothing is drawn over it */
+@media (forced-colors: active) {
+  .zm::before, .zm:not(.still):not(.paused)::before { forced-color-adjust: none; background: CanvasText; opacity: 1; }
+  .zm.paused::before, .amsg[data-run='paused'] .zm::before { background: Highlight; }
+  .zm > i, .zm > b, .zl { display: none; }
+}
+
+/* reduced motion: the old spinners elsewhere in the app stand still too (their icon still says "working") */
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+
+/* ------------------------------------------------------------------ keyframes: transform and opacity only */
+@keyframes zc-ignite { from { opacity: 0; transform: scale(.5) rotate(-12deg); } }
+@keyframes zc-spark { /* in % of the spark: come in, top stroke, diagonal, bottom stroke, leave, rest */
+  0% { transform: translate(-60%, 0); opacity: 0; animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+  5% { transform: translate(-10%, 0); opacity: 1; animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  16% { transform: translate(110%, 0); opacity: 1; animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  31.5% { transform: translate(-10%, 100%); opacity: 1; animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  43% { transform: translate(110%, 100%); opacity: 1; animation-timing-function: cubic-bezier(.3, 0, .8, .6); }
+  48%, 100% { transform: translate(160%, 100%); opacity: 0; }
+}
+@keyframes zc-line {
+  0%, 45% { transform: translateX(-100%); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+  77%, 100% { transform: translateX(225%); }
+}
+@keyframes zc-beat { from { opacity: .85; } to { opacity: 0; } }
+@keyframes zc-rise { from { opacity: 0; transform: translateY(3px); } }
+@keyframes zc-caret { 50% { opacity: .2; } }
+@keyframes zc-launch {
+  0% { opacity: 1; transform: scaleX(0); }
+  55% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+@keyframes zc-land {
+  0% { opacity: 0; transform: scale(2.2); }
+  55% { opacity: 1; transform: scale(.82); }
+  100% { opacity: 1; transform: none; }
+}

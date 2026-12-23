@@ -4,7 +4,7 @@ import {
   FileDiff, Monitor, GitBranch, PanelLeft, CircleCheck, MonitorSmartphone, LoaderCircle, Inbox, FolderPlus,
   KeyRound, TriangleAlert, FolderOpen, RefreshCw, Pause, ListTodo, Columns2,
 } from 'lucide-react';
-import { I, Pop, MenuItem, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe } from '../ui/ui.jsx';
+import { I, Pop, MenuItem, setNotifier, Resizer, ErrorBoundary, useStoredNumber, useSize, store, Probe, ZMark, justStarted } from '../ui/ui.jsx';
 import { applyTheme, savedThemeId, getTheme } from '../ui/themes.js';
 import { loadMyDevices } from '../ui/devices.js';
 import { reducer as baseReducer, initialState, makeChat, uid } from '../store.js';
@@ -26,6 +26,7 @@ import SplitView from './split/SplitView.jsx';
 import { usePanes, describePane, paneAlive, FULL_TEXT } from './split/usePanes.js';
 import { usePaneReports } from './split/usePaneReports.js';
 import { chatGone, visibleIds } from './split/layout.js';
+import { listGate, listPatches } from './chatListSync.js';
 import { otherPaneBody } from './split/paneBody.jsx';
 
 function reducer(state, action) {
@@ -117,15 +118,15 @@ export default function App() {
 
   /* ------------------------------------------------------------- loading */
   const refreshProjects = useCallback(async () => { const r = await api('projects:list', {}); if (r.ok) setProjects(r.projects || []); return r; }, []);
+  const [listSeq] = useState(listGate); // chatListSync.js: no older answer over a newer one; renames; a new chat stays new until listed
   const refreshChats = useCallback(async () => {
-    const r = await api('chats:list', {});
-    if (r.ok) {
+    const n = listSeq.begin(), r = await api('chats:list', {});
+    if (r.ok && listSeq.accept(n)) {
       setChatList(r.chats || []);
-      // A chat renamed on disk (sidebar, another window) gets the new name in the window's own copy too.
-      for (const it of r.chats || []) { const c = stateRef.current.chats[it.key]; if (c && it.title && c.title !== it.title) dispatch({ type: 'chat/patch', key: it.key, patch: { title: it.title } }); }
+      for (const p of listPatches(r.chats, stateRef.current.chats)) dispatch({ type: 'chat/patch', key: p.key, patch: p.patch });
     }
     return r;
-  }, []);
+  }, [listSeq]);
   const refreshAll = useCallback(async () => { await refreshProjects(); await refreshChats(); }, [refreshProjects, refreshChats]);
   const loadModels = useCallback(async (refresh) => { const r = await api('cfg:models', { refresh: !!refresh }); setModels(r.ok ? (r.models || []) : []); return r; }, []);
   const loadSettings = useCallback(async () => { const r = await api('cfg:studioGet', {}); if (r.ok && r.settings) setSettings(r.settings); }, []);
@@ -329,8 +330,8 @@ export default function App() {
   // Chats that exist only in this window so far (first answer still coming) are shown in the sidebar too.
   const sideChats = useMemo(() => {
     const known = new Set(chatList.map(c => c.key));
-    const extra = Object.values(state.chats).filter(c => !known.has(c.key) && c.messages.length).map(c => ({ key: c.key, path: c.sessionPath || '', title: c.title || 'New chat', cwd: c.cwd, projectId: c.projectId ?? null, parent: c.parent || null, pinned: false, unread: false, updated: new Date(c.startedAt || Date.now()).toISOString() }));
-    return [...extra, ...chatList];
+    const extra = Object.values(state.chats).filter(c => !known.has(c.key) && c.messages.length).map(c => ({ key: c.key, path: c.sessionPath || '', title: c.title || 'New chat', cwd: c.cwd, projectId: c.projectId ?? null, parent: c.parent || null, pinned: false, unread: false, updated: new Date(c.startedAt || Date.now()).toISOString(), cid: c.cid }));
+    return [...extra, ...chatList.map(c => (state.chats[c.key] && state.chats[c.key].cid ? { ...c, cid: state.chats[c.key].cid } : c))];
   }, [chatList, state.chats]);
 
   const setProjectId = useCallback((id) => { setProjectIdRaw(id); if (view === 'media') setMediaPid(id); }, [view]);
@@ -455,8 +456,7 @@ export default function App() {
       if (before && before.title) api('chats:setMeta', { key, patch: { title: before.title } });
       if (before) store.set('zs.chatModel.' + key, { provider: before.provider, model: before.model, reasoning: before.reasoning });
     }
-    // The chat counts as new until the list from disk includes it; otherwise it would look deleted for a moment.
-    refreshChats().then(() => dispatch({ type: 'chat/patch', key, patch: { fresh: false } }));
+    refreshChats(); // the chat stops counting as new once this list (or a later one) includes it
     if (p.zotMissing) loadInfo(true);
     const active = onScreenRef.current.has(p.chatKey) || onScreenRef.current.has(key);
     if (!active && p.sessionPath && !p.stopped) api('chats:setMeta', { key: p.sessionPath, patch: { unread: true } });
@@ -609,7 +609,7 @@ export default function App() {
   const composer = (draftMode) => (
     <>
     {project && <TaskStrip list={tasks} toast={toast} onOpen={() => { setView('chat'); setPanel('tasks'); }} />}
-    <Composer key={chat ? chat.cid || chat.key : 'draft'} draftKey={chat ? (chat.sessionPath || chat.key) : 'new-' + (draft.projectId || 'none') + (draft.parent ? '-sub' : '')} running={running}
+    <Composer key={chat ? chat.cid || chat.key : 'draft'} draftKey={chat ? (chat.sessionPath || chat.key) : 'new-' + (draft.projectId || 'none') + (draft.parent ? '-sub' : '')} running={running} started={chat && chat.run ? chat.run.startedAt : 0}
       paused={!!(chat && chat.run && chat.run.paused)} onPause={running ? pause : null}
       queued={chat ? chat.queue || [] : []} onUnqueue={(i) => chat && dispatch({ type: 'chat/patch', key: chat.key, patch: (x) => ({ queue: x.queue.filter((_, j) => j !== i) }) })}
       onSend={(t, a) => (draftMode ? sendDraft(t, a) : (send(chat.key, t, a), true))} onStop={stop} openModel={openPop('model')}
@@ -629,7 +629,7 @@ export default function App() {
             <Probe id="sidebar" />
             <Sidebar projects={projects} chats={sideChats} loading={loading} projectId={pid} setProjectId={(id) => { setProjectId(id); if (chat && (chat.projectId ?? null) !== id && !inMedia) newChat(id); else if (!chat) setDraft(d => ({ ...d, projectId: id, parent: null })); }}
               chatKey={chatKey} onChat={(k, e) => (e && (e.ctrlKey || e.metaKey) ? splitChat(k) : openChat(k))} onSplitChat={splitChat} onSplitProject={splitProject} onNew={newChat} onNewSub={newSub} onNewProject={() => setNewProject(true)} onPalette={() => setPalette(true)} onCollapse={() => setSidebar(false)}
-              running={runningKeys} onRunning={openPop('running')} theme={getTheme(themeId).base} onTheme={() => setThemeId(id => (getTheme(id).base === 'dark' ? 'paper' : 'graphite'))}
+              running={runningKeys} runs={runs} onRunning={openPop('running')} theme={getTheme(themeId).base} onTheme={() => setThemeId(id => (getTheme(id).base === 'dark' ? 'paper' : 'graphite'))}
               onMedia={() => { setMediaPid(pid || null); setView(v => (v === 'media' ? 'chat' : 'media')); }} mediaCount={mediaCount} mediaScope={project ? project.name : 'No project'}
               onSettings={() => setSettingsOpen(true)} toast={toast} refresh={refreshAll} onSetupRepo={(p) => setNewProject({ attach: p })} />
           </ErrorBoundary>
@@ -646,7 +646,7 @@ export default function App() {
           <div className="hdr-tools nodrag">
             {running && (chat.run.paused
               ? <span className="live-chip paused"><I i={Pause} s={12} /> Paused</span>
-              : <span className="live-chip"><I i={LoaderCircle} s={12} className="spin" /> Working · <Since from={chat.run.startedAt} /></span>)}
+              : <span className={`live-chip${justStarted(chat.run.startedAt) ? ' fresh' : ''}`}><ZMark s={12} /> Working · <Since from={chat.run.startedAt} /></span>)}
             {view === 'chat' && <button className="ibtn sm" data-testid="split-button" disabled={panes.full} onClick={() => splitProject(pid)} title={panes.full ? FULL_TEXT : 'Open a second chat side by side'} aria-label="Open a second chat side by side"><I i={Columns2} s={15} /></button>}
             {project && (
               <div className="tabs3">

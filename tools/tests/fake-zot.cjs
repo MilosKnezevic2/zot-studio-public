@@ -365,6 +365,7 @@ process.stdin.on('end', async () => {
     out({ type: 'tool_call', id: 't1', name: 'write', args: { path: target, content: 'hello\nfrom\nfake zot\n' } });
     try { fs.writeFileSync(target, 'hello\nfrom\nfake zot\n'); } catch { /* read-only cwd */ }
     out({ type: 'tool_result', id: 't1', is_error: false, content: [{ type: 'text', text: 'wrote 3 lines' }] });
+    if (num('toolsgap')) await sleep(num('toolsgap')); // [toolsgap:MS]: the failing step ends MS after the first one
     out({ type: 'tool_call', id: 't2', name: 'bash', args: { command: 'echo done' } });
     out({ type: 'tool_progress', id: 't2', text: 'done\n' });
     out({ type: 'tool_result', id: 't2', is_error: true, content: [{ type: 'text', text: 'exit status 1' }] });
