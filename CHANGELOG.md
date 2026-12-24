@@ -4,6 +4,10 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.3-beta.2 - 2026-12-24
+
+- The motion while zot works is new and much easier to see. When you send a message, a wave of light leaves the Send button and washes over the message box. While zot works, the light runs around the box and glows behind the chat, the Z next to the status has a halo, and new status words roll in. The words zot writes arrive bright and cool down to the text colour. When zot finishes, the edge of the box lights up once; after a stop or an error the light only fades. A pause freezes all of it in amber, and it steps back while you type the next message. Every theme has it in its own colours. In split view only the pane you work in has it. With Windows animation effects off, or with a high contrast theme, none of it is shown.
+
 ## 1.6.3-beta.1 - 2026-12-24
 
 - New motion while zot works: the Z of the logo draws itself in one calm 4-second pulse next to "Thinking", "Writing" and the step that runs, and a soft light runs under the status. Every mark in the window (header, sidebar, split panes) moves in the same pulse, and the chat you are looking at stays still in the sidebar. A finished step lights the Z once, and a clean finish draws a short line under the summary. A paused chat turns amber and stands still. With Windows animation effects off nothing moves, and with a high contrast theme the Z takes the system text colour.

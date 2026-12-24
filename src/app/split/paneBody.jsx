@@ -37,7 +37,7 @@ export function otherPaneBody({ pane, d, models, after, disabled, send, stop, pa
         <>
           {null}
           <Composer key={chat.cid || chat.key} draftKey={chat.sessionPath || chat.key} running={running} started={chat.run ? chat.run.startedAt : 0}
-            paused={!!(chat.run && chat.run.paused)} onPause={running ? () => pause(chat.key) : null}
+            cut={!!(chat.stopped || chat.error)} paused={!!(chat.run && chat.run.paused)} onPause={running ? () => pause(chat.key) : null}
             queued={chat.queue || []} onUnqueue={(i) => unqueue(chat.key, i)}
             onSend={(t, a) => (send(chat.key, t, a), true)} onStop={() => stop(chat.key)} openModel={noop}
             provider={chat.provider} model={chat.model} effort={chat.reasoning} models={models} usage={chat.lastUsage} seed={null}

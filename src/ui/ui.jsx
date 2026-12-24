@@ -5,19 +5,20 @@ import { Check, Info, ShieldCheck, TriangleAlert, OctagonAlert } from 'lucide-re
 
 export const I = ({ i: Icon, s = 15, w = 1.8, ...p }) => <Icon size={s} strokeWidth={w} {...p} />;
 
-// The running mark (src/app/motion.css): the Z of the logo. A spark draws it once per 4 s pulse, and every finished
+// The running mark (src/app/motion.css): the Z of the logo. A spark draws it once per 3 s pulse, and every finished
 // step (beat) lights it once, in red when that step failed. still: no spark (the work is in view). paused: amber, still.
 // The mark is drawn anew when it pauses, goes on or turns still, and takes its place in the pulse from the page clock,
 // so every mark in the window fires together. The one that goes on after a pause lights up (relit).
-const PULSE_MS = 4000; // --zc-cycle in motion.css
-const pulseSync = () => {
+const PULSE_MS = 3000; // --zc-cycle in motion.css
+export const pulseSync = () => {
   const t = document.timeline && document.timeline.currentTime;
   return `${-Math.round(Number(t == null ? performance.now() : t) % PULSE_MS)}ms`;
 };
 // A CSS animation starts over when its element is put back in the page (a sidebar row that moves, a pane shown again).
 // It then takes its place in the pulse again: a new delay moves a running animation without starting it over.
-const resync = (e) => { if (e.animationName === 'zc-spark' || e.animationName === 'zc-line') e.currentTarget.style.setProperty('--zc-sync', pulseSync()); };
-// A run that started a moment ago. The one-shots of a run start (ignite, rise, launch line) play only then, not when a
+const IN_PULSE = ['zc-spark', 'zc-glint', 'zc-pass', 'zc-stay'];
+export const resync = (e) => { if (IN_PULSE.includes(e.animationName)) e.currentTarget.style.setProperty('--zc-sync', pulseSync()); };
+// A run that started a moment ago. The one-shots of a run start (ignite, rise, the wave, the message flying up) play only then, not when a
 // running chat is opened later.
 export const justStarted = (t) => !!t && Date.now() - t < 2500;
 export function ZMark({ paused = false, still = false, ...rest }) {
@@ -35,11 +36,6 @@ function ZMarkBody({ s = 14, paused, still, relit, beat = 0, bad = false }) {
       <i />{beat !== firstBeat && <b key={beat} className={bad ? 'bad' : undefined} />}
     </span>
   );
-}
-// The light that takes over from the spark and runs under the status text, in the same pulse (motion.css .zl).
-export function ZLight() {
-  const [sync] = useState(pulseSync);
-  return <span className="zl" style={{ '--zc-sync': sync }} aria-hidden="true" onAnimationStart={resync} />;
 }
 
 // App-wide toast + external links, usable from any component without prop drilling.

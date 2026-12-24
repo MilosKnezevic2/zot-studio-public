@@ -610,7 +610,7 @@ export default function App() {
     <>
     {project && <TaskStrip list={tasks} toast={toast} onOpen={() => { setView('chat'); setPanel('tasks'); }} />}
     <Composer key={chat ? chat.cid || chat.key : 'draft'} draftKey={chat ? (chat.sessionPath || chat.key) : 'new-' + (draft.projectId || 'none') + (draft.parent ? '-sub' : '')} running={running} started={chat && chat.run ? chat.run.startedAt : 0}
-      paused={!!(chat && chat.run && chat.run.paused)} onPause={running ? pause : null}
+      cut={!!(chat && (chat.stopped || chat.error))} paused={!!(chat && chat.run && chat.run.paused)} onPause={running ? pause : null}
       queued={chat ? chat.queue || [] : []} onUnqueue={(i) => chat && dispatch({ type: 'chat/patch', key: chat.key, patch: (x) => ({ queue: x.queue.filter((_, j) => j !== i) }) })}
       onSend={(t, a) => (draftMode ? sendDraft(t, a) : (send(chat.key, t, a), true))} onStop={stop} openModel={openPop('model')}
       provider={sel.provider} model={sel.model} effort={sel.reasoning} models={models || []} usage={chat ? chat.lastUsage : null} seed={seed}

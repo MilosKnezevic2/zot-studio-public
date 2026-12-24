@@ -104,18 +104,21 @@
   out.push(T.ok('pane A shows only its own run', /alpha one/.test(a) && !/beta/.test(a), a.slice(-160)));
   out.push(T.ok('pane beta shows only its own run', /beta two/.test(b) && !/alpha/.test(b), b.slice(-160)));
   out.push(T.ok('both pane headers show that zot works', window.__pane('main').querySelector('.pane-head .zm') && window.__pane(window.__pB).querySelector('.pane-head .zm')));
-  // Motion (motion.css): the focused pane's head mark is still, the other one sparks, the other thread's spark is hidden.
+  // Motion (motion.css, light.css): the focused pane has the light; the other one shows one spark, in its head.
   // The motion block is switched on through the CSSOM, so this also runs where Windows animation effects are off.
   const np = document.styleSheets && [...document.styleSheets].flatMap(x => { try { return [...x.cssRules]; } catch { return []; } })
-    .find(r => r instanceof CSSMediaRule && /no-preference/.test(r.conditionText) && /\.zm/.test(r.cssText));
-  if (np) np.media.mediaText = 'all';
+    .filter(r => r instanceof CSSMediaRule && /no-preference/.test(r.conditionText) && /\.zm|\.za/.test(r.cssText));
+  for (const r of np || []) r.media.mediaText = 'all';
   {
     const f = T.q('section.pane.focused'), u = T.qa('section.pane').find(s => s !== f && !s.hidden && s.querySelector('.pane-head .zm'));
-    const hi = u && u.querySelector('.pane-head .zm > i'), ti = u && u.querySelector('.thread .work-ic > .zm > i, .thread .thinking > .zm > i');
-    const tl = u && u.querySelector('.thread .zl');
+    const hi = u && u.querySelector('.pane-head .zm > i'), ti = u && u.querySelector('.thread .zk > .zm > i');
+    // where the light of a pane is shown, and how many of its loops run
+    window.__light = (p) => ['.za-air', '.za-edge', '.za-spill', '.zs-lit'].map(s => { const e = p && p.querySelector(s); return e ? getComputedStyle(e).display : 'none yet'; }).join();
+    window.__lightLoops = (p) => document.getAnimations().filter(x => /^zc-(lap|air\d|pass|stay|halo)$/.test(x.animationName) && p.contains(x.effect.target)).length;
     out.push(T.ok('split motion: one spark in the unfocused pane head, a still head for the focused pane, a hidden thread spark and light',
-      !!np && !!hi && hi.getAnimations().length === 1 && !!(f && f.querySelector('.pane-head .zm.still')) && !!ti && getComputedStyle(ti).visibility === 'hidden' && (!tl || getComputedStyle(tl).visibility === 'hidden'),
-      `np=${!!np} hi=${!!hi} ti=${!!ti}`));
+      np.length === 2 && !!hi && hi.getAnimations().length === 1 && !!(f && f.querySelector('.pane-head .zm.still')) && !!ti && getComputedStyle(ti).visibility === 'hidden',
+      `np=${np.length} hi=${!!hi} ti=${!!ti}`));
+    out.push(T.ok('split motion: a pane without focus has no light and runs none of its loops', !!u && window.__light(u) === 'none,none,none,none' && window.__lightLoops(u) === 0, u && window.__light(u) + ' loops ' + window.__lightLoops(u)));
   }
   // A press in pane 2 (the draft of A) focuses it; typed text stays in that pane's message box.
   const p2 = window.__panes().find(p => p.dataset.pane !== 'main' && p.dataset.pane !== window.__pB);
@@ -130,8 +133,12 @@
   await T.until(() => window.__focused() === window.__pB, 2000);
   out.push(T.ok('the header follows the focused pane', /beta/.test(T.q('.hdr-crumbs').textContent), T.q('.hdr-crumbs').textContent));
   await T.sleep(300);
-  const again = document.getAnimations().filter(x => ['zc-launch', 'zc-beat', 'zc-ignite', 'zc-rise'].includes(x.animationName)).map(x => x.animationName);
+  const again = document.getAnimations().filter(x => ['zc-wave', 'zc-fly', 'zc-cool', 'zc-beat', 'zc-ring', 'zc-ignite', 'zc-rise', 'zc-roll', 'zc-done'].includes(x.animationName)).map(x => x.animationName);
   out.push(T.ok('focusing a running pane plays nothing of its start again', again.length === 0, again.join()));
+  {
+    const f = window.__pane(window.__pB), m = window.__pane('main');
+    out.push(T.ok('split motion: the light moves to the pane that got the focus', !/none/.test(window.__light(f)) && window.__lightLoops(f) >= 10 && window.__lightLoops(m) === 0, `${window.__light(f)} loops ${window.__lightLoops(f)} / main ${window.__lightLoops(m)}`));
+  }
   // Project A has a site: its Preview opens once; focusing beta (no site) closes it.
   window.__press(window.__pane('main').querySelector('.center'));
   await T.until(() => window.__focused() === 'main', 2000);

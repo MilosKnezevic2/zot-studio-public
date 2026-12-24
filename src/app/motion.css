@@ -1,7 +1,7 @@
 /* Zot Current: the motion while zot works on a prompt, made from the logo: its Z and its blue-to-cyan light.
-   One 4 s pulse drives it. A spark draws the Z (0-48 %), the light runs on under the status text (45-77 %), then
-   everything rests. Each mark takes its place in the pulse from the page clock when it mounts (ZMark and ZLight in
-   src/ui/ui.jsx set --zc-sync), so every mark in the window fires as one heartbeat.
+   One 3 s pulse drives the marks. A spark draws each Z (0-48 %), then it rests. Each mark takes its place in the pulse
+   from the page clock when it mounts (ZMark in src/ui/ui.jsx sets --zc-sync), so every mark in the window fires as one
+   heartbeat. The big light of the open chat (message box, air, the Z in the chat, hot words) is in light.css.
    Rules: only transform and opacity move, so the compositor does the work; no JS loops, no timers. Every animation and
    transition sits in the @media (prefers-reduced-motion: no-preference) block; what is outside it is the still look
    that reduced motion keeps. Keyframes are named zc-*. Hooks: .amsg[data-run] on the live turn (thinking, tool,
@@ -10,7 +10,7 @@
 
 /* ------------------------------------------------------------------ colours, every theme */
 :root {
-  --zc-cycle: 4s; /* PULSE_MS in src/ui/ui.jsx */
+  --zc-cycle: 3s; /* PULSE_MS in src/ui/ui.jsx */
   --zc-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath \
 d='M3.2 4h9.6L3.2 12h9.6' fill='none' stroke='%23000' stroke-width='2.7' stroke-linecap='round' \
 stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -49,13 +49,11 @@ stroke-linejoin='round'/%3E%3C/svg%3E");
 /* paused (zot's process is suspended): an amber Z that stands still, like the Paused chip */
 .zm.paused > i, .zm.paused > b { display: none; }
 .zm.paused::before, .amsg[data-run='paused'] .zm::before { background: var(--warn); }
-/* the work line's mark is drawn at 16 px and shown at 14 (scale .88 while live), so the check lands with a spring */
+/* while live the box is scaled down (.88), so the check lands with a spring */
 .work-ic { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; }
-.work-ic > .zm { margin: -1px; }
 
 /* ------------------------------------------------------------------ status line and first row */
-.work-sum { position: relative; } /* holds the light (.zl) and the settle line; its overflow: hidden clips both */
-.zl { display: none; }            /* the light exists only with motion */
+.work-sum { position: relative; } /* holds the settle line; its overflow: hidden clips it and the words that roll in */
 
 /* ------------------------------------------------------------------ steps: a running tile is tinted */
 .step.running .step-ic {
@@ -72,15 +70,6 @@ stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 [data-skin='graphite'] .think-txt, [data-skin='paper'] .think-txt { border-image: var(--accent-line) 1; }
 
-/* ------------------------------------------------------------------ the caret while zot writes the answer */
-.amsg[data-run='writing'] .prose.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
-.amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child:not(:has(> :is(p, ul, ol)))::after,
-.amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child > p:last-child::after,
-.amsg[data-run='writing'] .prose.live > blockquote:last-child > p:last-child::after {
-  content: ''; display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; vertical-align: -.14em;
-  border-radius: 1px; background: var(--accent-line);
-}
-
 /* ================================================================== motion (only when Windows allows it) */
 @media (prefers-reduced-motion: no-preference) {
   /* the Z: the spark draws it once per pulse, in step with every other mark (--zc-sync from ZMark) */
@@ -89,20 +78,9 @@ stroke-linejoin='round'/%3E%3C/svg%3E");
   .zm.still > i { display: none; }
   /* lights up when a run starts (first row, header chip: .fresh, see justStarted in ui.jsx) and when zot goes on after a
      pause; not when a running chat is opened later, and never while paused */
-  .amsg.fresh > .thinking > .zm:not(.paused), .live-chip.fresh > .zm:not(.paused), .zm.relit { animation: zc-ignite .55s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+  .amsg.fresh > .thinking .zm:not(.paused), .live-chip.fresh > .zm:not(.paused), .zm.relit { animation: zc-ignite .55s cubic-bezier(.2, 1.4, .4, 1) backwards; }
   .zm > b { animation: zc-beat .7s ease-out; }
 
-  /* the light: takes over from the spark's last stroke and runs under the words, then rests */
-  .work-sum > .zl {
-    display: block; position: absolute; left: 0; bottom: 0; width: 45%; height: 3px; pointer-events: none;
-    background: linear-gradient(90deg, transparent, var(--zc-a) 35%, var(--zc-hot) 82%, transparent) center / 100% 1px no-repeat,
-      radial-gradient(closest-side, color-mix(in srgb, var(--zc-b) 38%, transparent), transparent);
-    transform: translateX(-100%);
-    animation: zc-line var(--zc-cycle) linear var(--zc-sync, 0ms) infinite;
-    transition: opacity .5s ease;
-  }
-  /* writing: the caret leads, the light fades out but keeps time, so it comes back in step on the next tool */
-  .amsg[data-run='writing'] .zl { opacity: 0; }
   .amsg.fresh > .thinking { animation: zc-rise .3s ease-out backwards; }
 
   /* the end of a turn. Transitions on elements that stay, so only the turn whose .live was just removed plays them;
@@ -125,33 +103,14 @@ stroke-linejoin='round'/%3E%3C/svg%3E");
   .step-ic { transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
   .step.running .step-ic { transform: scale(.88); }
 
-  /* the caret: each new piece of text rebuilds the answer and restarts this, so it stays solid while words arrive and
-     breathes only when zot waits longer than .6 s */
-  .amsg[data-run='writing'] .prose.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
-  .amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child:not(:has(> :is(p, ul, ol)))::after,
-  .amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child > p:last-child::after,
-  .amsg[data-run='writing'] .prose.live > blockquote:last-child > p:last-child::after {
-    animation: zc-caret 1.3s ease-in-out .6s infinite;
-  }
-
-  /* the message box never loops (the person types there): one line of light along its top edge when a run starts */
-  .composer.running { position: relative; }
-  .composer.running.fresh::before {
-    content: ''; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; pointer-events: none; opacity: 0;
-    background: linear-gradient(90deg, transparent, var(--zc-a) 30%, var(--zc-b) 70%, transparent); transform-origin: 0 50%;
-    animation: zc-launch .9s cubic-bezier(.16, 1, .3, 1);
-  }
-
   /* a chat that finished while the list was on screen: its unread dot lands where the Z was */
   .node-st > .dot-unread.landed { animation: zc-land .6s cubic-bezier(.22, 1, .36, 1); }
 
   /* split view: the focused pane gets the whole circuit, every other pane one spark in its head. The thread of a pane
      that is not focused shows a still Z; its spark and light keep time unseen, so focusing it brings them back in step. */
   .panes.multi .pane:not(.focused) .thread .zm:not(.still):not(.paused)::before { opacity: 1; }
-  /* hidden, not display: none, so the one-shots (a beat, the launch line) end unseen and do not play again on focus */
-  .panes.multi .pane:not(.focused) .thread .zm > :is(i, b), .panes.multi .pane:not(.focused) .zl,
-  .panes.multi .pane:not(.focused) .composer::before { visibility: hidden; }
-  .panes.multi .pane:not(.focused) .amsg[data-run='writing'] .prose.live *::after { animation: none; }
+  /* hidden, not display: none, so a beat ends unseen and does not play again on focus */
+  .panes.multi .pane:not(.focused) .thread .zm > :is(i, b) { visibility: hidden; }
 }
 
 /* Windows contrast themes: the Z keeps a system colour (a mask over a background, which forced colours would drop) and
@@ -159,12 +118,20 @@ stroke-linejoin='round'/%3E%3C/svg%3E");
 @media (forced-colors: active) {
   .zm::before, .zm:not(.still):not(.paused)::before { forced-color-adjust: none; background: CanvasText; opacity: 1; }
   .zm.paused::before, .amsg[data-run='paused'] .zm::before { background: Highlight; }
-  .zm > i, .zm > b, .zl { display: none; }
+  .zm > i, .zm > b { display: none; }
 }
 
-/* reduced motion: the old spinners elsewhere in the app stand still too (their icon still says "working") */
+/* reduced motion: the old spinners elsewhere in the app stand still too (their icon still says "working"), and a still
+   caret stands where zot writes (with motion the hot words show the place) */
 @media (prefers-reduced-motion: reduce) {
   .spin { animation: none; }
+  .amsg[data-run='writing'] .prose.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+  .amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child:not(:has(> :is(p, ul, ol)))::after,
+  .amsg[data-run='writing'] .prose.live > :is(ul, ol):last-child > li:last-child > p:last-child::after,
+  .amsg[data-run='writing'] .prose.live > blockquote:last-child > p:last-child::after {
+    content: ''; display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; vertical-align: -.14em;
+    border-radius: 1px; background: var(--accent-line);
+  }
 }
 
 /* ------------------------------------------------------------------ keyframes: transform and opacity only */
@@ -177,18 +144,8 @@ stroke-linejoin='round'/%3E%3C/svg%3E");
   43% { transform: translate(110%, 100%); opacity: 1; animation-timing-function: cubic-bezier(.3, 0, .8, .6); }
   48%, 100% { transform: translate(160%, 100%); opacity: 0; }
 }
-@keyframes zc-line {
-  0%, 45% { transform: translateX(-100%); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
-  77%, 100% { transform: translateX(225%); }
-}
 @keyframes zc-beat { from { opacity: .85; } to { opacity: 0; } }
 @keyframes zc-rise { from { opacity: 0; transform: translateY(3px); } }
-@keyframes zc-caret { 50% { opacity: .2; } }
-@keyframes zc-launch {
-  0% { opacity: 1; transform: scaleX(0); }
-  55% { opacity: 1; transform: scaleX(1); }
-  100% { opacity: 0; transform: scaleX(1); }
-}
 @keyframes zc-land {
   0% { opacity: 0; transform: scale(2.2); }
   55% { opacity: 1; transform: scale(.82); }

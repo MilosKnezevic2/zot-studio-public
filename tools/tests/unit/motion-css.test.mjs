@@ -1,5 +1,5 @@
 // @ts-check
-// src/app/motion.css (the motion while zot works): keyframes move only transform and opacity, every animation and
+// src/app/motion.css and light.css (the motion while zot works): keyframes move only transform and opacity, every animation and
 // transition sits inside the no-preference block (so reduced motion keeps none), keyframe names are zc-*, transitions
 // move only transform or opacity, and the pulse length matches PULSE_MS in src/ui/ui.jsx. No Electron.
 import fs from 'node:fs';
@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const css = fs.readFileSync(path.join(root, 'src', 'app', 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = ['motion.css', 'light.css'].map((f) => fs.readFileSync(path.join(root, 'src', 'app', f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+const ink = fs.readFileSync(path.join(root, 'src', 'app', 'ink.js'), 'utf8');
 const ui = fs.readFileSync(path.join(root, 'src', 'ui', 'ui.jsx'), 'utf8');
 let n = 0, fails = 0;
 /** @param {string} name @param {unknown} cond @param {unknown} [info] */
@@ -66,53 +67,31 @@ const trans = moving.filter((d) => d.prop.startsWith('transition'));
 const transBad = trans.filter((d) => !splitTop(d.value).every((p) => /^(transform|opacity)\b/.test(p)));
 ok('M04 transitions move only transform or opacity', trans.length > 0 && transBad.length === 0, transBad.map(where).join(' | '));
 const red = decls.filter((d) => d.ctx[0] === REDUCE);
-ok('M05 the reduce block only stops the old spinners', red.length === 1 && red[0].ctx[1] === '.spin' && red[0].prop === 'animation' && red[0].value === 'none', red.map(where).join(' | '));
+const redMoves = red.filter((d) => /^(animation|transition)/.test(d.prop));
+ok('M05 the reduce block starts nothing: it stops the old spinners', redMoves.length === 1 && redMoves[0].ctx[1] === '.spin' && redMoves[0].value === 'none', redMoves.map(where).join(' | '));
 const anim = moving.filter((d) => d.prop === 'animation');
-const animBad = anim.filter((d) => !splitTop(d.value).every((p) => names.some((nm) => p.split(/\s+/).includes(nm))));
-ok('M06 every animation uses a zc- keyframe of this file', anim.length > 0 && animBad.length === 0, animBad.map(where).join(' | '));
+const animBad = moving.filter((d) => d.prop.startsWith('animation')).filter((d) => !splitTop(d.value).every((p) => names.some((nm) => p.split(/\s+/).includes(nm))));
+ok('M06 every animation uses a zc- keyframe of these files', anim.length > 0 && animBad.length === 0, animBad.map(where).join(' | '));
 ok('M07 no will-change (layers exist only while something moves)', !decls.some((d) => d.prop === 'will-change'));
 const cycle = /--zc-cycle:\s*(\d+(?:\.\d+)?)s/.exec(css), pulse = /PULSE_MS = (\d+)/.exec(ui);
 ok('M08 the pulse in motion.css and in ui.jsx is the same', !!cycle && !!pulse && Number(cycle[1]) * 1000 === Number(pulse[1]), `${cycle && cycle[1]}s / ${pulse && pulse[1]}ms`);
 const loops = anim.filter((d) => /\binfinite\b/.test(d.value)).map((d) => d.value.split(/\s+/)[0]).sort().join();
-ok('M09 the only loops are the spark, the light and the caret', loops === 'zc-caret,zc-line,zc-spark', loops);
+ok('M09 the only loops: the marks, and the light of the open chat', loops === 'zc-air1,zc-air2,zc-air3,zc-halo,zc-lap,zc-pass,zc-spark,zc-stay', loops);
 
-
-/** CSS specificity of one selector, as [ids, classes, types]. :is/:not/:has count their most specific argument.
- * @param {string} sel @returns {number[]} */
-function spec(sel) {
-  let a = 0, b = 0, c = 0, i = 0;
-  const word = () => { while (i < sel.length && /[\w-]/.test(sel[i])) i++; };
-  while (i < sel.length) {
-    const ch = sel[i];
-    if (ch === '#') { a++; i++; word(); } else if (ch === '.') { b++; i++; word(); } else if (ch === '[') { b++; i = sel.indexOf(']', i) + 1; } else if (ch === ':' && sel[i + 1] === ':') { c++; i += 2; word(); } else if (ch === ':') {
-      const st = ++i; word();
-      const name = sel.slice(st, i);
-      if (sel[i] !== '(') { b++; continue; }
-      let depth = 0, j = i;
-      for (; j < sel.length; j++) { if (sel[j] === '(') depth++; else if (sel[j] === ')' && --depth === 0) break; }
-      const inner = sel.slice(i + 1, j);
-      i = j + 1;
-      if (name === 'where') continue;
-      if (['is', 'not', 'has'].includes(name)) { const best = splitTop(inner).map(spec).sort(cmpSpec).pop() || [0, 0, 0]; a += best[0]; b += best[1]; c += best[2]; } else b++;
-    } else if (/[a-zA-Z]/.test(ch)) { c++; i++; word(); } else i++;
-  }
-  return [a, b, c];
-}
-/** @param {number[]} x @param {number[]} y */
-const cmpSpec = (x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 const motionDecls = decls.filter((d) => d.ctx[0] === NOPREF);
-const carets = motionDecls.filter((d) => d.prop === 'animation' && /zc-caret/.test(d.value)).flatMap((d) => splitTop(d.ctx[1]));
-const quiet = motionDecls.filter((d) => d.prop === 'animation' && d.value === 'none' && /\.pane:not\(\.focused\)/.test(d.ctx[1]) && /::after/.test(d.ctx[1]));
-const loud = carets.filter((c) => !quiet.some((q) => cmpSpec(spec(q.ctx[1]), spec(c)) > 0));
-ok('M10 in a pane without focus the caret rule wins over every caret selector', carets.length >= 4 && quiet.length === 1 && loud.length === 0, loud.join(' | ') + ' vs ' + quiet.map((q) => spec(q.ctx[1]).join(',')).join());
+const carets = decls.filter((d) => d.prop === 'content' && /\.prose\.live/.test(d.ctx.join(' ')));
+ok('M10 the still caret is shown only with reduced motion (with motion the hot words show the place)', carets.length === 1 && carets[0].ctx[0] === REDUCE && splitTop(carets[0].ctx[1]).length === 4, carets.map(where).join(' | '));
 const ignite = motionDecls.filter((d) => d.prop === 'animation' && /zc-ignite/.test(d.value)).flatMap((d) => splitTop(d.ctx[1]));
 ok('M11 a paused mark never lights up (every ignite selector excludes .paused or needs .relit)', ignite.length > 0 && ignite.every((x) => /:not\(\.paused\)|\.relit/.test(x)), ignite.join(' | '));
-const hiddenOff = motionDecls.filter((d) => /\.pane:not\(\.focused\)/.test(d.ctx[1]) && d.prop === 'display' && d.value === 'none');
-ok('M12 a pane without focus hides with visibility, so a one-shot does not play again on focus', hiddenOff.length === 0, hiddenOff.map(where).join(' | '));
+/** What a pane without focus switches off this way. @param {string} prop @param {string} value */
+const offIn = (prop, value) => motionDecls.filter((d) => /\.pane:not\(\.focused\)/.test(d.ctx[1]) && d.prop === prop && d.value === value)
+  .flatMap((d) => { const m = /:is\((.*)\)$/.exec(d.ctx[1].slice(d.ctx[1].indexOf('.focused)') + 9)); return m ? splitTop(m[1]) : [d.ctx[1]]; }).sort().join();
+ok('M12 a pane without focus: loops do not run at all, one-shots end unseen (visibility), so they do not play again on focus',
+  offIn('display', 'none') === '.za-air,.za-edge,.za-spill,.zs-lit' && offIn('visibility', 'hidden') === '.za-done,.za-wave,.zk > b,b,i', offIn('display', 'none') + ' / ' + offIn('visibility', 'hidden'));
 const forced = decls.filter((d) => d.ctx[0] === '@media (forced-colors: active)');
 const fill = forced.find((d) => /\.zm::before/.test(d.ctx[1]) && d.prop === 'background');
-const gone = forced.find((d) => d.prop === 'display' && d.value === 'none');
-ok('M13 Windows contrast themes: the Z keeps a system colour and nothing is drawn over it', !!fill && /^(CanvasText|ButtonText|Highlight)$/.test(fill.value) && !!gone && ['.zm > i', '.zm > b', '.zl'].every((x) => splitTop(gone.ctx[1]).includes(x)), forced.map(where).join(' | '));
+const gone = forced.filter((d) => d.prop === 'display' && d.value === 'none').flatMap((d) => splitTop(d.ctx[1]));
+ok('M13 Windows contrast themes: the Z keeps a system colour and nothing is drawn over it', !!fill && /^(CanvasText|ButtonText|Highlight)$/.test(fill.value) && ['.zm > i', '.zm > b', '.za', '.za-air', '.zs-lit', '.zk::before', '.zk > b'].every((x) => gone.includes(x)), forced.map(where).join(' | '));
 
 // M14: contrast of the mark (WCAG non-text 3:1) against the window and the sidebar, in every theme of themes.js
 const themesJs = fs.readFileSync(path.join(root, 'src', 'ui', 'themes.js'), 'utf8');
@@ -151,5 +130,10 @@ for (const [, id, base, vars] of themes) {
   if (!fills.length || bgs.some((x) => !/^#[0-9a-f]{6}$/i.test(x))) low.push(id + ' colours not found');
 }
 ok('M14 a mark on its own keeps 3:1 contrast in every theme (resting, still, paused)', themes.length === 9 && track > 0 && low.length === 0, `${themes.length} themes, track ${track}: ${low.join(' | ')}`);
+const hot = motionDecls.filter((d) => /^::highlight\(zc-ink-\d\)$/.test(d.ctx[1]) && d.prop === 'color').map((d) => Number(/\d/.exec(d.ctx[1])?.[0]));
+const stages = /STAGES = \[([^\]]+)\]/.exec(ink);
+ok('M15 ink.js and light.css have the same colours for hot words, only with motion', !!stages && hot.join() === stages[1].split(',').map((_, i) => i).join() && !decls.some((d) => /::highlight/.test(d.ctx.join()) && d.ctx[0] !== NOPREF), hot.join());
+const flag = decls.filter((d) => d.prop === '--zc-motion').map((d) => `${d.ctx[0]}=${d.value}`).join(' | ');
+ok('M16 the switch for hot words is on only with motion and off in contrast themes', flag === `${NOPREF}=1 | @media (forced-colors: active)=0`, flag);
 console.log(`SUMMARY ${n - fails}/${n} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

@@ -9,7 +9,7 @@
   "electron/services/tasks.cjs": 470,
   "electron/services/zotcfg.cjs": 1556,
   "src/app/App.jsx": 813,
-  "src/app/Chat.jsx": 988,
+  "src/app/Chat.jsx": 929,
   "src/app/GitUI.jsx": 1829,
   "src/app/Lab.jsx": 670,
   "src/app/PreviewUI.jsx": 1967,

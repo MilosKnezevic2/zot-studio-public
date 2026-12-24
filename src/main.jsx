@@ -7,6 +7,7 @@ import './ui/v4.css';
 import './app/app.css';
 import './ui/brand.css';
 import './app/motion.css';
+import './app/light.css';
 import { ErrorBoundary } from './ui/ui.jsx';
 import { applyTheme, savedThemeId } from './ui/themes.js';
 import App from './app/App.jsx';

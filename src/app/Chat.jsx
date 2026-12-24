@@ -6,8 +6,9 @@ import {
   CornerDownRight, FolderPlus, X, Zap, Layers, Wrench, TriangleAlert, CircleAlert, ArrowDown, FileDiff, Image as ImageIcon, RefreshCw, KeyRound, Pencil,
   Pause, Play, BookText, ShieldCheck, ListChecks, Radar,
 } from 'lucide-react';
-import { I, DiffStat, notify, openUrl, copyText, store, useTicker, Pop, ZMark, ZLight, justStarted } from '../ui/ui.jsx';
-import { renderMarkdown } from '../lib/markdown.js';
+import { I, DiffStat, notify, copyText, store, useTicker, Pop, ZMark, justStarted } from '../ui/ui.jsx';
+import { Prose } from './Prose.jsx';
+import { AirLight, EdgeLight, Status, ZCore } from './Light.jsx';
 import { clockTime, fullTime, duration, money, compact } from '../lib/format.js';
 import { api, on, localPathOf } from './api.js';
 import { EFFORT_INFO, effortsFor, groupModels, findModel, modelName, ctxLabel, groupClass } from './models.js';
@@ -83,68 +84,6 @@ export function Since({ from }) {
   useTicker(1000);
   return <>{duration(Math.max(0, Date.now() - (from || Date.now())))}</>;
 }
-
-/* ------------------------------------------------------------------ prose */
-// An answer is text from outside. Scripts are already removed by the markdown step; this second pass removes what
-// could still change or imitate the app itself: style sheets, the app's own class names (a <div class="scrim"> would
-// cover the whole window), forms and fields, embedded pages, and pictures that are fetched from somewhere
-// (a picture on a network share makes Windows send the person's sign-in to that computer).
-const DROP_TAGS = 'style,link,meta,base,title,iframe,frame,frameset,object,embed,applet,svg,math,canvas,video,audio,source,track,form,input:not([type=checkbox]),textarea,select,option,optgroup,button:not([data-copy]),dialog,template,slot,noscript,marquee,portal';
-const OWN_CLASS = /^(hljs(-[\w-]+)?|language-[\w+#.-]+|codeblock|codeblock-head|copy-btn|[\w]+_)$/;
-export function cleanAnswerHtml(html) {
-  if (!html || html.indexOf('<') < 0) return html || '';
-  let tpl;
-  try { tpl = document.createElement('template'); tpl.innerHTML = html; } catch { return ''; }
-  const root = tpl.content;
-  for (const el of root.querySelectorAll(DROP_TAGS)) el.remove();
-  for (const img of root.querySelectorAll('img, picture, image')) {
-    const src = img.getAttribute('src') || '';
-    if (img.tagName === 'IMG' && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(src)) { img.removeAttribute('srcset'); continue; }
-    const note = document.createElement('span');
-    note.className = 'prose-img';
-    const alt = (img.getAttribute('alt') || '').trim().slice(0, 120);
-    note.textContent = `[picture${alt ? ': ' + alt : ''}${/^https?:\/\//i.test(src) ? ' ' + src.slice(0, 200) : ''}]`;
-    img.replaceWith(note);
-  }
-  for (const el of root.querySelectorAll('*')) {
-    for (const at of [...el.attributes]) {
-      const n = at.name.toLowerCase();
-      if (n === 'class') {
-        if (el.classList.contains('prose-img')) continue;
-        const keep = [...el.classList].filter(c => OWN_CLASS.test(c));
-        if (keep.length) el.setAttribute('class', keep.join(' ')); else el.removeAttribute('class');
-      } else if (n === 'style' || n === 'id' || n === 'name' || n === 'slot' || n === 'part' || n === 'contenteditable' || n === 'draggable' || n === 'tabindex' || n === 'autofocus' || n === 'background' || n === 'srcset' || n === 'ping' || n === 'download' || n.startsWith('on') || n.startsWith('aria-') || n === 'role' || n === 'hidden' || n === 'popover' || n === 'is') el.removeAttribute(at.name);
-      else if ((n === 'href' || n === 'src' || n === 'action' || n === 'formaction' || n === 'xlink:href' || n === 'poster' || n === 'cite' || n === 'data') && el.tagName !== 'IMG') {
-        // Only web links stay links. Everything else (javascript:, file:, data:, custom schemes) becomes plain text.
-        if (!(n === 'href' && el.tagName === 'A' && /^(https?:\/\/|mailto:|#)/i.test(at.value.trim()))) el.removeAttribute(at.name);
-      }
-    }
-    if (el.tagName === 'INPUT') { el.setAttribute('disabled', ''); el.removeAttribute('value'); }
-    if (el.tagName === 'A') { el.removeAttribute('target'); el.setAttribute('rel', 'noreferrer noopener'); if (el.hasAttribute('href') && !el.getAttribute('title')) el.setAttribute('title', el.getAttribute('href').slice(0, 300)); }
-  }
-  return tpl.innerHTML;
-}
-export const Prose = memo(function Prose({ text, live }) {
-  const html = useMemo(() => cleanAnswerHtml(renderMarkdown(text || '')), [text]);
-  // Links never navigate the app window: web links open in the person's browser, everything else does nothing.
-  const onLink = (e) => {
-    const t = e.target;
-    const a = t && t.closest && t.closest('a');
-    if (!a) return false;
-    e.preventDefault();
-    const href = (a.getAttribute('href') || '').trim();
-    if (e.type === 'dragstart') return true;
-    if (/^https?:\/\//i.test(href)) openUrl(href);
-    return true;
-  };
-  const onClick = (e) => {
-    const t = e.target;
-    const btn = t.closest && t.closest('[data-copy]');
-    if (btn) { const code = btn.closest('.codeblock') && btn.closest('.codeblock').querySelector('code'); if (code) copyText(code.textContent, 'Code copied'); return; }
-    onLink(e);
-  };
-  return <div className={`prose ${live ? 'live' : ''}`} onClick={onClick} onAuxClick={onLink} onDragStart={onLink} onSubmit={(e) => e.preventDefault()} dangerouslySetInnerHTML={{ __html: html }} />;
-});
 
 /* ------------------------------------------------------------ turn model */
 export function buildTurns(messages) {
@@ -324,8 +263,8 @@ const AssistantTurn = memo(function AssistantTurn({ turn, last, running, run, li
       {hasWork && (
         <div className={`work ${open ? 'open' : ''} ${busy ? 'live' : ''}`}>
           <button className="work-h" onClick={() => setOpen(!open)}>
-            <span className="work-ic">{busy ? <ZMark s={16} paused={held} beat={done.length} bad={!!(lastDone && lastDone.result.isError)} /> : sum.errs ? <I i={TriangleAlert} s={14} className="warn-t" /> : <I i={CircleCheck} s={14} className="ok" />}</span>
-            <span className="work-sum">{busy ? <>{status}… · <Since from={run && run.startedAt} />{!held && <ZLight />}</> : `${sum.text}${sum.errs ? ` · ${sum.errs} step${sum.errs === 1 ? '' : 's'} had a problem` : ''}`}</span>
+            <span className="work-ic">{busy ? <ZCore paused={held} beat={done.length} bad={!!(lastDone && lastDone.result.isError)} /> : sum.errs ? <I i={TriangleAlert} s={14} className="warn-t" /> : <I i={CircleCheck} s={14} className="ok" />}</span>
+            <span className="work-sum">{busy ? <><Status text={`${status}…`} held={held} /> · <Since from={run && run.startedAt} /></> : `${sum.text}${sum.errs ? ` · ${sum.errs} step${sum.errs === 1 ? '' : 's'} had a problem` : ''}`}</span>
             <I i={ChevronRight} s={14} className="caret" />
           </button>
           {open && (
@@ -356,7 +295,7 @@ const AssistantTurn = memo(function AssistantTurn({ turn, last, running, run, li
   );
 });
 
-const UserTurn = memo(function UserTurn({ msg, onImage, onEdit }) {
+const UserTurn = memo(function UserTurn({ msg, fresh, onImage, onEdit }) {
   const [more, setMore] = useState(false);
   const [ctxOpen, setCtxOpen] = useState(false);
   let text = (msg.blocks || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
@@ -376,7 +315,7 @@ const UserTurn = memo(function UserTurn({ msg, onImage, onEdit }) {
   // 100 000 characters each would otherwise put 16 MB of text on the page and freeze the window for seconds).
   const shown = long && !more ? text.slice(0, 2400) : text;
   return (
-    <div className={`umsg ${msg.pending ? 'pending' : ''} ${msg.failed ? 'failed' : ''}`}>
+    <div className={`umsg ${msg.pending ? 'pending' : ''} ${msg.failed ? 'failed' : ''}${fresh ? ' fly' : ''}`}>
       <div className="umsg-col">
         <div className={`ububble ${long && !more ? 'clamp' : ''}`}>
           {pics.length > 0 && <div className="u-pics">{pics.map((s, i) => <img key={i} className="u-pic" src={s} alt="Attached" onClick={() => onImage(s)} onError={(e) => { e.currentTarget.style.display = 'none'; }} />)}</div>}
@@ -559,19 +498,20 @@ export function Thread({ chat, models, onFile, onSub, onSettings, onRecheck, onD
   const label = modelName(models, chat.provider, chat.model);
   return (
     <>
+      <AirLight id={chat.cid || chat.key} on={running} cut={!!(chat.stopped || chat.error)} paused={!!(chat.run && chat.run.paused)} />
       <div className="scroll" ref={scrollRef} onScroll={onScroll}>
         <div className={`thread${running && chat.stopped ? ' stopping' : ''}${chat.error && !running ? ' failed' : ''}`}>
           {chat.loading && <div className="thread-top"><span className="thinking"><I i={LoaderCircle} s={14} className="spin" /> Opening the chat…</span></div>}
           {chat.hiddenBefore > 0 && <div className="thread-top"><button className="btn sm ghost" onClick={onLoadEarlier}>Show {chat.hiddenBefore} earlier message{chat.hiddenBefore === 1 ? '' : 's'}</button></div>}
           {turns.map((t, i) => {
             const last = i === turns.length - 1;
-            if (t.kind === 'user') return <UserTurn key={`${chat.cid || chat.key}:${i}`} msg={t.msg} onImage={setZoom} onEdit={onEditResend} />;
+            if (t.kind === 'user') return <UserTurn key={`${chat.cid || chat.key}:${i}`} msg={t.msg} fresh={last && running && justStarted(chat.run.startedAt)} onImage={setZoom} onEdit={onEditResend} />;
             if (t.kind === 'compaction') return <div key={`${chat.cid || chat.key}:${i}`} className="note-card" style={{ marginBottom: 24 }}><I i={Layers} s={14} /> Earlier conversation was summarised to save room.</div>;
             return <AssistantTurn key={`${chat.cid || chat.key}:${i}`} turn={t} last={last} running={running} run={chat.run} live={last ? chat.live : null} progress={chat.progress || {}} onFile={onFile} onImage={setZoom} onSub={onSub} modelLabel={last ? label : ''} />;
           })}
           {running && !lastIsAssistant && (
             <div className={`amsg${justStarted(chat.run.startedAt) ? ' fresh' : ''}`} data-run={chat.run.paused ? 'paused' : chat.run.status || 'thinking'}>
-              <span className="thinking"><ZMark paused={!!chat.run.paused} /> <span className="work-sum">{chat.run.status === 'writing' ? 'Writing' : 'Thinking'}… · <Since from={chat.run.startedAt} />{!chat.run.paused && <ZLight />}</span></span>
+              <span className="thinking"><ZCore paused={!!chat.run.paused} /> <span className="work-sum"><Status text={chat.run.status === 'writing' ? 'Writing…' : 'Thinking…'} held={!!chat.run.paused} /> · <Since from={chat.run.startedAt} /></span></span>
               {chat.live && chat.live.reasoning && !chat.live.text && <div className="think-txt">{liveTail(chat.live.reasoning)}</div>}
               {/* the first steps of a new answer, while zot is still writing them */}
               {chat.live && chat.live.tools && chat.live.tools.length > 0 && (
@@ -713,7 +653,7 @@ function PromptPicker({ onUse, onClose }) {
   );
 }
 
-export function Composer({ draftKey, running, started = 0, paused, onPause, queued = [], onUnqueue, onSend, onStop, openModel, provider, model, effort, models, usage, placeholder, seed, projectId, chatKey, disabled }) {
+export function Composer({ draftKey, running, started = 0, cut, paused, onPause, queued = [], onUnqueue, onSend, onStop, openModel, provider, model, effort, models, usage, placeholder, seed, projectId, chatKey, disabled }) {
   const [pp, setPp] = useState(null);
   const key = 'zs.draft.' + draftKey;
   const attKey = 'zs.atts.' + draftKey;
@@ -846,6 +786,7 @@ export function Composer({ draftKey, running, started = 0, paused, onPause, queu
     <div className="composer-wrap">
       {queued.length > 0 && <div className="queue">{queued.map((q, i) => <div key={i} className="queue-i"><I i={LoaderCircle} s={12} className="muted" /><span>Next: {q.text || `${q.attachments.length} file(s)`}</span><button className="ibtn xs" title="Remove from the queue" onClick={() => onUnqueue(i)}><I i={X} s={12} /></button></div>)}</div>}
       <div className={`composer ${running ? 'running' : ''}${running && justStarted(started) ? ' fresh' : ''} ${drop ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrop(true); }} onDragLeave={() => setDrop(false)} onDrop={onDrop}>
+        <EdgeLight on={running} cut={cut} paused={paused} fresh={running && justStarted(started)} />
         {atts.length > 0 && (
           <div className="atts">
             {atts.map(a => (

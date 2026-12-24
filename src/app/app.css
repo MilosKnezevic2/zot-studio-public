@@ -164,7 +164,6 @@
 .send.pause:hover { background: var(--hover); }
 .send.pause.on { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 .live-chip.paused { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
-.composer.running:has(.send.pause.on) { opacity: .92; }
 
 /* prompt library (composer) */
 .pp { display: flex; flex-direction: column; max-height: 60vh; }

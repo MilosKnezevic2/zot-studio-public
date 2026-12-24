@@ -1,0 +1,181 @@
+/* Zot's light: the big motion of the chat zot works in (Light.jsx, ink.js). One story, made from the logo's light:
+   it leaves the Send button, washes over the message box, runs around its edge and rises behind the chat; the Z in the
+   chat glows, the light passes through it and through the status words; the words zot writes arrive hot and cool down.
+   Paused: all of it stops where it is and turns amber. A clean end flashes the edge once; a stop or a failure fades.
+   Rules as in motion.css: only transform and opacity move, so the compositor does the work and a busy page does not
+   stutter; every animation sits in the no-preference block; keyframes are named zc-*. While the person types the next
+   message the light around the box steps back. Tests: unit/motion-css.test.mjs, unit/ink.test.mjs, app a22-motion. */
+
+/* ------------------------------------------------------------------ colours, every theme
+   a, m, b: the light from its tail to its head; hot: the core. Themes without the logo's blue turn their own accent a
+   little to both sides, so the light has the same depth in Ember, Deep Sea or Sand. */
+:root {
+  --zl-a: oklch(from var(--accent) calc(l * .82) c calc(h - 26));
+  --zl-m: var(--accent);
+  --zl-b: oklch(from var(--accent) calc(l * 1.04) c calc(h + 20));
+  --zl-hot: color-mix(in srgb, var(--accent-text) 35%, #fff);
+  --zl-head: #fff;     /* the point that runs around the box */
+  --zl-air: .62;       /* how strong the light behind the chat is */
+  --zl-ink: var(--zl-b); /* hot words: the colour they cool through */
+}
+[data-theme='light'] { --zl-hot: var(--zl-m); --zl-head: var(--zl-m); --zl-air: .34; --zl-ink: color-mix(in srgb, var(--zl-m) 80%, var(--text)); }
+[data-skin='graphite'] { --zl-a: #4a3dff; --zl-m: #1f7bff; --zl-b: #18c8ff; --zl-hot: #dff6ff; }
+[data-skin='paper'] { --zl-a: #5a49ff; --zl-m: #1f6bff; --zl-b: #14b4f5; }
+/* paused: the same light, amber */
+.za.paused, .za-air.paused, .zk.paused { --zl-a: var(--warn); --zl-m: var(--warn); --zl-b: var(--warn); --zl-head: var(--warn); }
+
+/* ------------------------------------------------------------------ where the light is */
+.center { overflow: clip; }                /* it never reaches the sidebar or the status bar */
+.center > .scroll { position: relative; }  /* the chat is above the air */
+.composer-wrap { isolation: isolate; }     /* the spill is behind the message box, above the air */
+.composer { position: relative; }
+.za, .za-air, .zs-lit { display: none; }   /* it exists only with motion */
+.za-air, .za-spill, .za-edge, .za-wave, .za-done, .za-lap { position: absolute; inset: 0; pointer-events: none; }
+
+/* the air: three slow lights that rise behind the message box, under the text of the chat */
+.za-air { top: auto; height: min(420px, 70%); overflow: hidden; opacity: var(--zl-air);
+  -webkit-mask: linear-gradient(transparent, #000 45%); mask: linear-gradient(transparent, #000 45%); }
+.za-air > i { position: absolute; bottom: -160px; left: var(--x); width: 62%; height: 420px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 82%, transparent), color-mix(in srgb, var(--c) 28%, transparent) 50%, transparent); }
+.za-air > i:nth-child(1) { --x: -6%; --c: var(--zl-a); }
+.za-air > i:nth-child(2) { --x: 20%; --c: var(--zl-m); }
+.za-air > i:nth-child(3) { --x: 44%; --c: var(--zl-b); }
+
+/* the edge: a ring 1.6 px wide through which a light is seen that runs around behind it: tail, body, head */
+.za-edge, .za-done { border-radius: 16px; padding: 1.6px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.za-edge { overflow: hidden; }
+.za-lap { container-type: size; }
+.za-lap > i { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); margin: calc(var(--h) / -2) calc(var(--w) / -2); border-radius: 50%; }
+.za-edge i:nth-child(1) { --w: 460px; --h: 460px; background: radial-gradient(closest-side, var(--zl-a), color-mix(in srgb, var(--zl-a) 45%, transparent) 50%, transparent); }
+.za-edge i:nth-child(2) { --w: 280px; --h: 280px; background: radial-gradient(closest-side, var(--zl-b), color-mix(in srgb, var(--zl-m) 70%, transparent) 50%, transparent); }
+.za-edge i:nth-child(3) { --w: 110px; --h: 110px; background: radial-gradient(closest-side, var(--zl-head), color-mix(in srgb, var(--zl-head) 70%, var(--zl-b)) 45%, transparent); }
+/* the spill: the glow of that light on the wall behind the box */
+.za-spill { z-index: -1; }
+.za-spill i:nth-child(1) { --w: 420px; --h: 210px; background: radial-gradient(closest-side, color-mix(in srgb, var(--zl-m) 62%, transparent), color-mix(in srgb, var(--zl-a) 22%, transparent) 55%, transparent); }
+.za-spill i:nth-child(2) { --w: 170px; --h: 96px; background: radial-gradient(closest-side, color-mix(in srgb, var(--zl-b) 80%, transparent), transparent); }
+/* the wave: a ring of light that grows out of the Send button across the box */
+.za-wave { border-radius: 16px; overflow: hidden; container-type: inline-size; }
+.za-wave > i { position: absolute; right: calc(28px - 115cqw); bottom: calc(26px - 115cqw); width: 230cqw; height: 230cqw; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, transparent 60%, color-mix(in srgb, var(--zl-a) 34%, transparent) 78%, color-mix(in srgb, var(--zl-b) 55%, transparent) 94%, color-mix(in srgb, var(--zl-b) 40%, var(--zl-hot)) 98%, transparent); }
+.za-done { opacity: 0; background: linear-gradient(90deg, var(--zl-a), var(--zl-m) 45%, var(--zl-b)); }
+
+/* ------------------------------------------------------------------ the Z of the running turn (ZCore) */
+.zk { position: relative; display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; margin-right: 4px; }
+.work-ic > .zk { margin-right: 0; }
+.work.live .work-h { gap: 12px; }
+.zk::before, .zk > b { content: ''; position: absolute; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; }
+.zk::before { width: 76px; height: 76px; margin: -38px; opacity: .6;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--zl-m) 55%, transparent), color-mix(in srgb, var(--zl-b) 16%, transparent) 55%, transparent); }
+[data-theme='light'] .zk::before { opacity: .4; }
+.zk > b { width: 60px; height: 60px; margin: -30px; opacity: 0; box-shadow: inset 0 0 0 1.5px var(--zl-b); }
+.zk > b.bad { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.zk > .zm { --zc-track: 1; margin: -4px; }
+/* inside this Z the spark is a glint that crosses it */
+.zk > .zm > i { inset: -40%; width: auto; height: auto; border-radius: 0; background: linear-gradient(115deg, transparent 38%, #fff 50%, transparent 62%); }
+
+/* ------------------------------------------------------------------ the status words (Status) */
+.work.live .work-sum, .thinking > .work-sum { display: flex; white-space: pre; } /* long words end in "…", the time stays */
+.zs { position: relative; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the lit copy is seen through a soft window; window and copy move against each other, so the letters stand still */
+.zs-lit { position: absolute; inset: 0; overflow: hidden; color: var(--zl-hot);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 35% 65%, transparent); mask: linear-gradient(90deg, transparent, #000 35% 65%, transparent); }
+.zs-lit > span { position: absolute; inset: 0; overflow: hidden; text-overflow: ellipsis; }
+.zs-lit > span::before { content: attr(data-t); }
+
+/* the message that was just sent is hot for a moment (the colour lies under its words) */
+.umsg.fly .ububble { position: relative; isolation: isolate; }
+
+/* ================================================================== motion (only when Windows allows it) */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --zc-motion: 1; } /* ink.js paints only then */
+  .za { display: contents; }
+  .za-air, .zs-lit { display: block; }
+
+  /* the start */
+  .za-air { animation: zc-in 1.2s ease-out backwards; }
+  .za-edge, .za-spill { animation: zc-in .5s ease-out backwards; }
+  .za-wave > i { animation: zc-wave 1.05s cubic-bezier(.22, .7, .3, 1); }
+  .umsg.fly .ububble { transform-origin: 100% 100%; animation: zc-fly .6s cubic-bezier(.2, 1.15, .35, 1) backwards; }
+  .umsg.fly .ububble::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+    background: linear-gradient(100deg, var(--zl-a), var(--zl-m) 45%, var(--zl-b)); animation: zc-cool 1.3s ease-out; }
+
+  /* while zot works */
+  .za-air > i:nth-child(1) { animation: zc-air1 9s ease-in-out infinite alternate; }
+  .za-air > i:nth-child(2) { animation: zc-air2 7s ease-in-out infinite alternate; }
+  .za-air > i:nth-child(3) { animation: zc-air3 11s ease-in-out infinite alternate; }
+  .za-lap > i { animation: zc-lap 5.2s linear var(--late, 0s) infinite backwards; }
+  .za-edge i:nth-child(1) { --late: .34s; }
+  .za-edge i:nth-child(2) { --late: .14s; }
+  .za-spill i:nth-child(1) { --late: .16s; }
+  .zk::before { animation: zc-halo 1.5s ease-in-out infinite alternate; }
+  .zk > .zm > i { animation-name: zc-glint; }
+  .zk > b { animation: zc-ring .8s cubic-bezier(.2, .7, .3, 1); }
+  .zs-lit { animation: zc-pass var(--zc-cycle) linear var(--zc-sync, 0ms) infinite; }
+  .zs-lit > span { animation: zc-stay var(--zc-cycle) linear var(--zc-sync, 0ms) infinite; }
+  .zs.roll { animation: zc-roll .45s cubic-bezier(.2, 1.1, .3, 1); }
+
+  /* the person types the next message: the light around the box steps back */
+  .za-edge, .za-spill, .za-air { transition: opacity .6s ease; }
+  .composer:has(textarea:not(:placeholder-shown)) :is(.za-edge, .za-spill) { opacity: .3; }
+
+  /* paused: it stops where it is, and goes on from there */
+  .za.paused *, .za-air.paused > i, .zk.paused::before { animation-play-state: paused; }
+
+  /* the end */
+  .za:is(.done, .cut) :is(.za-edge, .za-spill), .za-air:is(.done, .cut) { opacity: 0; }
+  .za-air.done { transition-duration: 1.4s; }
+  .za-done { animation: zc-done 1.4s ease-out; }
+
+  /* split view: the light is in the pane that has the focus. The loops of the others do not run at all; what plays once
+     ends unseen there, so it does not play again on focus. */
+  .panes.multi .pane:not(.focused) :is(.za-air, .za-edge, .za-spill, .zs-lit) { display: none; }
+  .panes.multi .pane:not(.focused) :is(.za-wave, .za-done, .zk > b) { visibility: hidden; }
+  .panes.multi .pane:not(.focused) .zk::before { animation: none; }
+
+  /* the words zot writes (ink.js): not there yet, hottest, ... almost the colour of the text */
+  ::highlight(zc-ink-0) { color: transparent; }
+  ::highlight(zc-ink-1) { color: var(--zl-hot); text-shadow: 0 0 12px var(--zl-b); }
+  ::highlight(zc-ink-2) { color: color-mix(in srgb, var(--zl-ink) 65%, var(--zl-hot)); text-shadow: 0 0 10px color-mix(in srgb, var(--zl-b) 60%, transparent); }
+  ::highlight(zc-ink-3) { color: var(--zl-ink); }
+  ::highlight(zc-ink-4) { color: color-mix(in srgb, var(--zl-ink) 66%, var(--text)); }
+  ::highlight(zc-ink-5) { color: color-mix(in srgb, var(--zl-ink) 33%, var(--text)); }
+}
+
+/* Windows contrast themes: no light, no hot words; the Z and the words say it (motion.css) */
+@media (forced-colors: active) {
+  :root { --zc-motion: 0; }
+  .za, .za-air, .zs-lit, .zk::before, .zk > b { display: none; }
+}
+
+/* ------------------------------------------------------------------ keyframes: transform and opacity only */
+@keyframes zc-in { from { opacity: 0; } }
+@keyframes zc-wave { 0% { transform: scale(0); opacity: 1; } 65% { opacity: .85; } 100% { transform: scale(1); opacity: 0; } }
+@keyframes zc-fly { from { opacity: 0; transform: translateY(56px) scale(.94); } 40% { opacity: 1; } }
+@keyframes zc-cool { from { opacity: .75; } to { opacity: 0; } }
+@keyframes zc-air1 { from { transform: translate(-6%, 22%) scale(.9, .7); } to { transform: translate(26%, -2%) scale(1.15, 1.05); } }
+@keyframes zc-air2 { from { transform: translate(18%, 0) scale(1.1, .95); } to { transform: translate(-20%, 16%) scale(.9, .75); } }
+@keyframes zc-air3 { from { transform: translate(8%, 20%) scale(.95, .7); } to { transform: translate(-24%, -4%) scale(1.1, 1.1); } }
+@keyframes zc-lap { /* from the Send button up, along the top, down the left side and back along the bottom */
+  0%, 100% { transform: translate(100cqw, 100cqh); }
+  6% { transform: translate(100cqw, 0); }
+  50% { transform: translate(0, 0); }
+  56% { transform: translate(0, 100cqh); }
+}
+@keyframes zc-done { 0%, 100% { opacity: 0; } 16% { opacity: 1; } }
+@keyframes zc-halo { from { transform: scale(.72); } to { transform: scale(1.12); } }
+@keyframes zc-glint { /* the light crosses the Z, then goes on through the words (zc-pass) */
+  0% { transform: translateX(-75%); opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  38%, 100% { transform: translateX(75%); opacity: 1; }
+}
+@keyframes zc-ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+@keyframes zc-pass {
+  0%, 20% { transform: translateX(-100%); animation-timing-function: cubic-bezier(.4, 0, .4, 1); }
+  80%, 100% { transform: translateX(100%); }
+}
+@keyframes zc-stay {
+  0%, 20% { transform: translateX(100%); animation-timing-function: cubic-bezier(.4, 0, .4, 1); }
+  80%, 100% { transform: translateX(-100%); }
+}
+@keyframes zc-roll { from { opacity: 0; transform: translateY(90%); } }
