@@ -80,7 +80,9 @@ export function syncPublic({ src, remote, branch = 'main', message, author, deny
     for (const e of EXCLUDE) fs.rmSync(path.join(tmp, e), { force: true, recursive: true });
     const hits = scan(tmp, denylist || []);
     if (hits.length) return { ok: false, hits, dirtySource: !!dirty };
-    git(tmp, ['add', '-A']);
+    // -f: only files committed here are in this folder, and an ignore rule of this computer (a global "build/") must not
+    // drop one without a word, as it did with the app icons.
+    git(tmp, ['add', '-A', '-f']);
     const files = git(tmp, ['status', '--porcelain']).stdout.split(/\r?\n/).filter(Boolean);
     if (files.length) {
       // GIT_AUTHOR_* / GIT_COMMITTER_* in the environment beat user.name and user.email: set them too, or a variable on

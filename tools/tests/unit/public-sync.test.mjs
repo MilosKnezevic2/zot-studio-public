@@ -90,6 +90,20 @@ await test('P07 no author: refused before anything happens', async () => {
   let err = ''; try { S.syncPublic({ src, remote: bare, message: 'x', author: { name: 'x' }, denylist: deny }); } catch (e) { err = e.message; }
   ok(/author/.test(err), err);
 });
+// The owner's global ignore file has "build/": git add skipped the app icons, and they were missing in public from 1.6.0-beta.1 on.
+await test('P08 ignore rules of this computer keep no tracked file out of the public copy', async () => {
+  fs.rmSync(path.join(src, 'src', 'c.js')); put('build/icon.ico', 'icon'); g(src, 'add', '-f', 'build/icon.ico'); commit('icon');
+  const ignore = path.join(ROOT, 'global-ignore'); fs.writeFileSync(ignore, 'build/\n*.js\n');
+  const vars = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.excludesFile', GIT_CONFIG_VALUE_0: ignore };
+  Object.assign(process.env, vars);
+  try {
+    put('src/new.js', 'export const n = 1;\n'); g(src, 'add', '-f', 'src/new.js'); g(src, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'new');
+    const r = S.syncPublic({ src, remote: bare, message: 'Version 1.3.0', author, denylist: deny });
+    ok(r.ok && r.pushed, JSON.stringify(r));
+  } finally { for (const k of Object.keys(vars)) delete process.env[k]; }
+  const { l } = publicFiles();
+  eq(l, ['README.md', 'build/icon.ico', 'docs/CONTRACT.md', 'img.bin', 'src/a.js', 'src/b.js', 'src/new.js'], 'files');
+});
 
 console.log(`SUMMARY ${pass}/${total} passed, ${total - pass} failed${failed.length ? ': ' + failed.join('; ') : ''}`);
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* temp */ }
