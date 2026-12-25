@@ -671,9 +671,9 @@ async function shutdownServices() {
 }
 
 /* ------------------------------------------------------ app-level handlers */
-let lastOverlay = null; // the window-control colours last set (tests compare them with the header under them)
+let lastOverlay = null; // what was last set for the window controls (for tests). See-through, 47 px: the header (48 with its line) shows under them
 function overlayFor(t) {
-  return t && t.color ? { color: t.color, symbolColor: t.symbol || '#a3a8ae', height: 48 } : t && t.base === 'light' ? { color: '#f5f7fc', symbolColor: '#4d535a', height: 48 } : { color: '#070a16', symbolColor: '#a3a8ae', height: 48 };
+  return { color: '#00000000', symbolColor: (t && t.symbol) || (t && t.base === 'light' ? '#4d535a' : '#a3a8ae'), height: 47 };
 }
 // A zot older than the tested one may print events Studio does not know: one warning, set or cleared on each check.
 async function checkZot(force) {

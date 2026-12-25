@@ -156,7 +156,9 @@
 .runrow { min-width: 0; }
 .runrow-main { min-width: 0; }
 .runrow-main b, .runrow-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.lightbox { position: fixed; inset: 0; z-index: 400; background: rgba(0, 0, 0, .86); display: grid; place-items: center; padding: 30px; cursor: zoom-out; }
+/* The title bar strip is dimmed only as much as behind a dialog: the window controls lie on it and must stay readable. */
+.lightbox { --strip: rgba(5, 6, 8, .55); position: fixed; inset: 0; z-index: 400; background: linear-gradient(var(--strip) 48px, rgba(0, 0, 0, .86) 48px); display: grid; place-items: center; padding: 70px 30px 30px; cursor: zoom-out; }
+[data-theme='light'] .lightbox { --strip: rgba(20, 22, 26, .25); }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
 
 /* pause */

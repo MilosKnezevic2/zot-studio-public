@@ -36,6 +36,6 @@ export function applyTheme(id) {
   for (const k of ALL_KEYS) root.style.removeProperty(k);
   for (const [k, v] of Object.entries(t.vars)) root.style.setProperty(k, v);
   try { localStorage.setItem('zs.themeId', t.id); } catch { /* storage blocked */ }
-  setWindowTheme({ base: t.base, color: t.swatch[0], symbol: t.base === 'dark' ? '#a3a8ae' : '#4d535a' });
+  setWindowTheme({ base: t.base, symbol: t.base === 'dark' ? '#a3a8ae' : '#4d535a' });
   return t;
 }

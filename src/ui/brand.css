@@ -75,8 +75,8 @@
 
 /* the logo's glow behind the work area and at the top of the sidebar */
 .main { background: var(--backdrop, none), var(--bg); }
-/* Windows draws the window controls (minimize, maximize, close) in one flat colour, the --bg of the theme (themes.js
-   swatch[0], win:theme). The header under them is that same flat colour, so the glow starts below it. Test: a21-titlebar. */
+/* The window controls (minimize, maximize, close) are drawn by Windows over the right end of the header, without a background
+   (main.cjs overlayFor): this colour and the header's bottom line are what one sees under them. Test: a21-titlebar. */
 .hdr { background: var(--bg); }
 .side { background: var(--side-backdrop, none), var(--side); }
 .composer:focus-within {

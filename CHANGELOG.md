@@ -4,6 +4,12 @@ What changed in each version of Zot Studio, newest first. Every release publishe
 
 ## Unreleased
 
+## 1.6.3-beta.3 - 2026-12-25
+
+- Minimize, maximize and close are now part of the header. Before, they sat on a block of their own that covered the line under the header, so it looked one step taller than the rest of the bar. The header's colour and line now run on under them to the edge of the window, in every theme, behind an open dialog, and when you zoom the window with Ctrl and plus or minus.
+- A picture opened in the media library can be closed with its X again. The X was hidden under the Close button of the window.
+- A picture opened from a chat starts below the title bar and no longer covers it.
+
 ## 1.6.3-beta.2 - 2026-12-24
 
 - The motion while zot works is new and much easier to see. When you send a message, a wave of light leaves the Send button and washes over the message box. While zot works, the light runs around the box and glows behind the chat, the Z next to the status has a halo, and new status words roll in. The words zot writes arrive bright and cool down to the text colour. When zot finishes, the edge of the box lights up once; after a stop or an error the light only fades. A pause freezes all of it in amber, and it steps back while you type the next message. Every theme has it in its own colours. In split view only the pane you work in has it. With Windows animation effects off, or with a high contrast theme, none of it is shown.
